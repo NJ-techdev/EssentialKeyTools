@@ -22,7 +22,7 @@ Built for the key you have
 
 A guided setup teaches the app which button is your Essential Key, rather than assuming a fixed hardware code, so it adapts across models and firmware updates. A key test screen shows exactly what the app receives, so you can see it working.
 
-No ads. No analytics. No tracking. No account. Open source, so you can read every line at github.com/KoukeNeko/EssentialKeyTools.
+No ads. No analytics. No tracking. No account. Open source, so you can read every line at github.com/NJ-techdev/EssentialKeyTools.
 
 Essential Key Tools requires a Nothing Phone with an Essential Key and Android 15 or later.
 

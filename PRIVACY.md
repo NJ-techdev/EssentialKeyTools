@@ -82,7 +82,7 @@ Settings.
 ## Network access (INTERNET permission)
 
 The Settings screen automatically fetches the public list of the project's contributors from the
-GitHub API (`https://api.github.com/repos/KoukeNeko/EssentialKeyTools/contributors`) to display their
+GitHub API (`https://api.github.com/repos/NJ-techdev/EssentialKeyTools/contributors`) to display their
 names.
 This request sends no personal information. As with any web request, GitHub may process your device's
 IP address under its own privacy policy. This feature is cosmetic — the app's core features work
@@ -136,11 +136,11 @@ If this policy changes, the updated version will be published in this repository
 
 ## Contact
 
-The developer is KoukeNeko. Questions or privacy requests can be submitted through the public issue
+The developer is NJ-techdev. Questions or privacy requests can be submitted through the public issue
 tracker at
-<https://github.com/KoukeNeko/EssentialKeyTools/issues>.
+https://github.com/NJ-techdev/EssentialKeyTools/issues.
 
 ---
 
 Essential Key Tools is open-source — you can read the full source code at
-<https://github.com/KoukeNeko/EssentialKeyTools> and verify everything described here.
+https://github.com/NJ-techdev/EssentialKeyTools> and verify everything described here.

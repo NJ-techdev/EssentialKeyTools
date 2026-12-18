@@ -19,6 +19,37 @@ import kotlinx.coroutines.flow.map
  */
 const val DEFAULT_ESSENTIAL_KEY_SCAN_CODE = 250
 
+/** The animation's size in pixels. */
+const val DEFAULT_KEY_PRESS_ANIMATION_SIZE_PX = 56
+
+/** The smallest size the key-press animation can be set to, in pixels. */
+const val MIN_KEY_PRESS_ANIMATION_SIZE_PX = 16
+
+/** The largest size the key-press animation can be set to, in pixels. */
+const val MAX_KEY_PRESS_ANIMATION_SIZE_PX = 400
+
+/** The animation's default distance from the chosen bezel edge, in pixels. Negative pushes it
+ * past the bezel edge into the screen edge/bezel area. */
+const val DEFAULT_KEY_PRESS_ANIMATION_INSET_PX = -8
+
+/** The smallest allowed inset, in pixels. */
+const val MIN_KEY_PRESS_ANIMATION_INSET_PX = -100
+
+/** The largest allowed inset, in pixels. */
+const val MAX_KEY_PRESS_ANIMATION_INSET_PX = 400
+
+/** The animation's default vertical position as a percent from top to bottom. */
+const val DEFAULT_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT = 50
+
+/** The smallest vertical position, in percent from top to bottom. */
+const val MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT = 0
+
+/** The largest vertical position, in percent from top to bottom. */
+const val MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT = 100
+
+/** The animation's default color (white). */
+const val DEFAULT_KEY_PRESS_ANIMATION_COLOR = -1
+
 private const val DATASTORE_NAME = "essential_key_settings"
 
 // One DataStore instance per process, owned by the application Context.
@@ -45,6 +76,12 @@ class SettingsRepository internal constructor(
     private val hapticsOnActionOnlyKey = booleanPreferencesKey("haptics_on_action_only")
     private val actionsOnlyWhenUnlockedKey = booleanPreferencesKey("actions_only_when_unlocked")
     private val themeStyleKey = intPreferencesKey("theme_style")
+    private val keyPressAnimationEnabledKey = booleanPreferencesKey("key_press_animation_enabled")
+    private val keyPressAnimationSizePxKey = intPreferencesKey("key_press_animation_size_px")
+    private val keyPressAnimationPositionKey = intPreferencesKey("key_press_animation_position")
+    private val keyPressAnimationInsetPxKey = intPreferencesKey("key_press_animation_inset_px")
+    private val keyPressAnimationVerticalPositionPctKey = intPreferencesKey("key_press_animation_vertical_position_pct")
+    private val keyPressAnimationColorKey = intPreferencesKey("key_press_animation_color")
     private val customPulseCountKey = intPreferencesKey("custom_haptic_pulse_count")
     private val customPulseMillisKey = intPreferencesKey("custom_haptic_pulse_millis")
     private val customFrequencyHzKey = intPreferencesKey("custom_haptic_frequency_hz")
@@ -79,6 +116,39 @@ class SettingsRepository internal constructor(
     /** Whether gestures do nothing, vibration included, while the lock screen is showing. */
     val actionsOnlyWhenUnlocked: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[actionsOnlyWhenUnlockedKey] ?: false
+    }
+
+    /** Whether the key-press depression overlay animation is enabled. Defaults to true. */
+    val keyPressAnimationEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[keyPressAnimationEnabledKey] ?: true
+    }
+
+    /** The animation's size in pixels, clamped to the supported range. */
+    val keyPressAnimationSizePx: Flow<Int> = dataStore.data.map { preferences ->
+        (preferences[keyPressAnimationSizePxKey] ?: DEFAULT_KEY_PRESS_ANIMATION_SIZE_PX)
+            .coerceIn(MIN_KEY_PRESS_ANIMATION_SIZE_PX, MAX_KEY_PRESS_ANIMATION_SIZE_PX)
+    }
+
+    /** Where the animation is drawn on screen: left or right bezel. */
+    val keyPressAnimationPosition: Flow<KeyPressAnimationPosition> = dataStore.data.map { preferences ->
+        KeyPressAnimationPosition.fromStorageValue(preferences[keyPressAnimationPositionKey])
+    }
+
+    /** Distance from the chosen bezel edge, in pixels. */
+    val keyPressAnimationInsetPx: Flow<Int> = dataStore.data.map { preferences ->
+        (preferences[keyPressAnimationInsetPxKey] ?: DEFAULT_KEY_PRESS_ANIMATION_INSET_PX)
+            .coerceIn(MIN_KEY_PRESS_ANIMATION_INSET_PX, MAX_KEY_PRESS_ANIMATION_INSET_PX)
+    }
+
+    /** Vertical position as a percent from top (0) to bottom (100). */
+    val keyPressAnimationVerticalPositionPct: Flow<Int> = dataStore.data.map { preferences ->
+        (preferences[keyPressAnimationVerticalPositionPctKey] ?: DEFAULT_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT)
+            .coerceIn(MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT, MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT)
+    }
+
+    /** The semicircle's fill color, stored as an int color (default white = -1). */
+    val keyPressAnimationColor: Flow<Int> = dataStore.data.map { preferences ->
+        preferences[keyPressAnimationColorKey] ?: DEFAULT_KEY_PRESS_ANIMATION_COLOR
     }
 
     /** The vibration played by [HapticStrength.CUSTOM]. */
@@ -146,6 +216,45 @@ class SettingsRepository internal constructor(
     suspend fun setActionsOnlyWhenUnlocked(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[actionsOnlyWhenUnlockedKey] = enabled
+        }
+    }
+
+    suspend fun setKeyPressAnimationEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[keyPressAnimationEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setKeyPressAnimationSizePx(sizePx: Int) {
+        val bounded = sizePx.coerceIn(MIN_KEY_PRESS_ANIMATION_SIZE_PX, MAX_KEY_PRESS_ANIMATION_SIZE_PX)
+        dataStore.edit { preferences ->
+            preferences[keyPressAnimationSizePxKey] = bounded
+        }
+    }
+
+    suspend fun setKeyPressAnimationInsetPx(insetPx: Int) {
+        val bounded = insetPx.coerceIn(MIN_KEY_PRESS_ANIMATION_INSET_PX, MAX_KEY_PRESS_ANIMATION_INSET_PX)
+        dataStore.edit { preferences ->
+            preferences[keyPressAnimationInsetPxKey] = bounded
+        }
+    }
+
+    suspend fun setKeyPressAnimationVerticalPositionPct(positionPct: Int) {
+        val bounded = positionPct.coerceIn(MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT, MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT)
+        dataStore.edit { preferences ->
+            preferences[keyPressAnimationVerticalPositionPctKey] = bounded
+        }
+    }
+
+    suspend fun setKeyPressAnimationColor(color: Int) {
+        dataStore.edit { preferences ->
+            preferences[keyPressAnimationColorKey] = color
+        }
+    }
+
+    suspend fun setKeyPressAnimationPosition(position: KeyPressAnimationPosition) {
+        dataStore.edit { preferences ->
+            preferences[keyPressAnimationPositionKey] = position.storageValue
         }
     }
 

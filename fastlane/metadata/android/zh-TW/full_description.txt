@@ -22,7 +22,7 @@ Essential Space 可以留著
 
 引導式設定會讓 App 學會哪一顆才是你的 Essential Key,而不是寫死某個硬體代碼,因此能適應不同機型與韌體更新。按鍵測試畫面會即時顯示 App 收到的事件,你看得到它確實在運作。
 
-沒有廣告、沒有數據分析、沒有追蹤、不需要帳號。完全開源,每一行程式碼都可以在 github.com/KoukeNeko/EssentialKeyTools 讀到。
+沒有廣告、沒有數據分析、沒有追蹤、不需要帳號。完全開源,每一行程式碼都可以在 github.com/NJ-techdev/EssentialKeyTools 讀到。
 
 Essential Key Tools 需要一支具備 Essential Key 的 Nothing 手機,並執行 Android 15 或以上版本。
 

@@ -8,6 +8,7 @@
     <!-- Accessibility service -->
     <string name="accessibility_service_label">Essential Key 偵測</string>
     <string name="accessibility_service_description">偵測 Essential Key 的按鍵操作並執行你設定的捷徑。不會讀取螢幕內容或文字欄位。</string>
+    <string name="key_press_overlay_service_label">按鍵動畫覆蓋層</string>
 
     <!-- Home navigation -->
     <string name="action_open_accessibility_settings">啟用服務</string>
@@ -206,6 +207,26 @@
     <!-- Screen lock -->
     <string name="section_screen_lock">螢幕鎖定</string>
     <string name="screen_lock_only_when_unlocked">只在解鎖時執行動作</string>
+
+    <!-- Key press animation -->
+    <string name="section_key_press_animation">按鍵動畫</string>
+    <string name="key_press_animation_body">按下 Essential Key 時顯示 iPhone 風格的微小按壓動畫。即使 App 在背景執行也會運作。</string>
+    <string name="key_press_animation_enabled">播放按壓動畫</string>
+<string name="key_press_animation_size">大小</string>
+<string name="key_press_animation_size_value">%1$d px</string>
+<string name="key_press_animation_inset">內縮</string>
+<string name="key_press_animation_inset_value">%1$d px</string>
+<string name="key_press_animation_vertical_position">垂直位置</string>
+<string name="key_press_animation_vertical_position_value">%1$d%%</string>
+<string name="key_press_animation_color">顏色</string>
+<string name="key_press_animation_color_black">黑色</string>
+<string name="key_press_animation_color_white">白色</string>
+<string name="key_press_animation_position">位置</string>
+<string name="key_press_animation_position_left">左邊框</string>
+<string name="key_press_animation_position_right">右邊框</string>
+    <string name="overlay_permission_body">Android 需要權限才能在其他 App 上方繪製按壓動畫。Essential Key Tools 只會繪製動畫，不會讀取螢幕內容。</string>
+    <string name="action_open_overlay_settings">允許顯示於其他 App 上層</string>
+    <string name="overlay_permission_unavailable">無法開啟「顯示於其他 App 上層」設定。</string>
 
     <string name="section_help">說明</string>
 

@@ -4,28 +4,43 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -34,18 +49,33 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import dev.koukeneko.essentialkeytools.R
 import dev.koukeneko.essentialkeytools.actions.KeyHaptics
 import dev.koukeneko.essentialkeytools.contributors.Contributor
 import dev.koukeneko.essentialkeytools.contributors.GitHubContributorsService
+import dev.koukeneko.essentialkeytools.settings.DEFAULT_KEY_PRESS_ANIMATION_COLOR
+import dev.koukeneko.essentialkeytools.settings.DEFAULT_KEY_PRESS_ANIMATION_INSET_PX
+import dev.koukeneko.essentialkeytools.settings.DEFAULT_KEY_PRESS_ANIMATION_SIZE_PX
+import dev.koukeneko.essentialkeytools.settings.DEFAULT_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT
 import dev.koukeneko.essentialkeytools.settings.HapticPattern
 import dev.koukeneko.essentialkeytools.settings.HapticStrength
+import dev.koukeneko.essentialkeytools.settings.KeyPressAnimationPosition
+import dev.koukeneko.essentialkeytools.settings.MAX_KEY_PRESS_ANIMATION_INSET_PX
+import dev.koukeneko.essentialkeytools.settings.MAX_KEY_PRESS_ANIMATION_SIZE_PX
+import dev.koukeneko.essentialkeytools.settings.MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT
+import dev.koukeneko.essentialkeytools.settings.MIN_KEY_PRESS_ANIMATION_INSET_PX
+import dev.koukeneko.essentialkeytools.settings.MIN_KEY_PRESS_ANIMATION_SIZE_PX
+import dev.koukeneko.essentialkeytools.settings.MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT
 import dev.koukeneko.essentialkeytools.settings.SettingsRepository
 import dev.koukeneko.essentialkeytools.settings.ThemeStyle
+import dev.koukeneko.essentialkeytools.service.KeyPressOverlayService
 import dev.koukeneko.essentialkeytools.ui.PRIVACY_POLICY_URL
 import dev.koukeneko.essentialkeytools.ui.components.NothingButton
 import dev.koukeneko.essentialkeytools.ui.components.NothingCard
@@ -74,8 +104,8 @@ private val RADIO_TO_TEXT_GAP = 12.dp
 // rendered around it come from string resources. The contributor list itself is fetched from the
 // GitHub API at runtime by GitHubContributorsService.
 private const val URL_SCHEME_PREFIX = "https://"
-private const val REPOSITORY_DISPLAY_NAME = "KoukeNeko/EssentialKeyTools"
-private const val REPOSITORY_URL = "https://github.com/KoukeNeko/EssentialKeyTools"
+private const val REPOSITORY_DISPLAY_NAME = "NJ-techdev/EssentialKeyTools"
+private const val REPOSITORY_URL = "https://github.com/NJ-techdev/EssentialKeyTools"
 
 /**
  * The app's preferences: haptic feedback, whether actions run on a locked device, theme and
@@ -101,6 +131,12 @@ fun SettingsScreen(
         initial = false
     )
     val themeStyle by repository.themeStyle.collectAsState(initial = ThemeStyle.NOTHING)
+    val keyPressAnimationEnabled by repository.keyPressAnimationEnabled.collectAsState(initial = true)
+    val keyPressAnimationSizePx by repository.keyPressAnimationSizePx.collectAsState(initial = DEFAULT_KEY_PRESS_ANIMATION_SIZE_PX)
+    val keyPressAnimationPosition by repository.keyPressAnimationPosition.collectAsState(initial = KeyPressAnimationPosition.LEFT)
+    val keyPressAnimationInsetPx by repository.keyPressAnimationInsetPx.collectAsState(initial = DEFAULT_KEY_PRESS_ANIMATION_INSET_PX)
+    val keyPressAnimationVerticalPositionPct by repository.keyPressAnimationVerticalPositionPct.collectAsState(initial = DEFAULT_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT)
+    val keyPressAnimationColor by repository.keyPressAnimationColor.collectAsState(initial = DEFAULT_KEY_PRESS_ANIMATION_COLOR)
     val coroutineScope = rememberCoroutineScope()
 
     // Padding sits inside the scroll so the canvas extends under the bars and the last card clears
@@ -128,6 +164,33 @@ fun SettingsScreen(
             onActionOnly = hapticsOnActionOnly,
             onActionOnlyChange = { enabled ->
                 coroutineScope.launch { repository.setHapticsOnActionOnly(enabled) }
+            }
+        )
+        Spacer(modifier = Modifier.height(CARD_GAP))
+        KeyPressAnimationCard(
+            enabled = keyPressAnimationEnabled,
+            sizePx = keyPressAnimationSizePx,
+            insetPx = keyPressAnimationInsetPx,
+            verticalPositionPct = keyPressAnimationVerticalPositionPct,
+            position = keyPressAnimationPosition,
+            color = keyPressAnimationColor,
+            onChange = { enabled ->
+                coroutineScope.launch { repository.setKeyPressAnimationEnabled(enabled) }
+            },
+            onSizePxChange = { px ->
+                coroutineScope.launch { repository.setKeyPressAnimationSizePx(px) }
+            },
+            onInsetPxChange = { px ->
+                coroutineScope.launch { repository.setKeyPressAnimationInsetPx(px) }
+            },
+            onVerticalPositionPctChange = { pct ->
+                coroutineScope.launch { repository.setKeyPressAnimationVerticalPositionPct(pct) }
+            },
+            onPositionChange = { position ->
+                coroutineScope.launch { repository.setKeyPressAnimationPosition(position) }
+            },
+            onColorChange = { color ->
+                coroutineScope.launch { repository.setKeyPressAnimationColor(color) }
             }
         )
         Spacer(modifier = Modifier.height(CARD_GAP))
@@ -210,6 +273,394 @@ private fun ScreenLockCard(actionsOnlyWhenUnlocked: Boolean, onChange: (Boolean)
             checked = actionsOnlyWhenUnlocked,
             onCheckedChange = onChange
         )
+    }
+}
+
+/** Shows the key-press depression overlay animation on/off toggle, plus its size and position. */
+@Composable
+private fun KeyPressAnimationCard(
+    enabled: Boolean,
+    sizePx: Int,
+    insetPx: Int,
+    verticalPositionPct: Int,
+    position: KeyPressAnimationPosition,
+    color: Int,
+    onChange: (Boolean) -> Unit,
+    onSizePxChange: (Int) -> Unit,
+    onInsetPxChange: (Int) -> Unit,
+    onVerticalPositionPctChange: (Int) -> Unit,
+    onPositionChange: (KeyPressAnimationPosition) -> Unit,
+    onColorChange: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    // Re-read on resume so returning from the system permission screen is reflected.
+    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, enabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                overlayGranted = Settings.canDrawOverlays(context)
+                if (overlayGranted && enabled) {
+                    // Permission was just granted, so the overlay window can be created now.
+                    KeyPressOverlayService.start(context)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    NothingCard(modifier = Modifier.fillMaxWidth()) {
+        NothingSectionLabel(text = stringResource(R.string.section_key_press_animation))
+        Spacer(modifier = Modifier.height(LABEL_GAP))
+        Text(
+            text = stringResource(R.string.key_press_animation_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(LABEL_GAP))
+        CheckboxOptionRow(
+            label = stringResource(R.string.key_press_animation_enabled),
+            checked = enabled,
+            onCheckedChange = { newValue ->
+                onChange(newValue)
+                if (newValue && !Settings.canDrawOverlays(context)) {
+                    openOverlayPermissionSettings(context)
+                }
+            }
+        )
+        if (enabled && !overlayGranted) {
+            Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
+            Text(
+                text = stringResource(R.string.overlay_permission_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(BUTTON_GAP))
+            NothingButton(
+                text = stringResource(R.string.action_open_overlay_settings),
+                onClick = { openOverlayPermissionSettings(context) },
+                outlined = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
+        SizePxRow(
+            sizePx = sizePx,
+            onSizePxChange = onSizePxChange
+        )
+        Spacer(modifier = Modifier.height(BUTTON_GAP))
+        InsetPxRow(
+            insetPx = insetPx,
+            onInsetPxChange = onInsetPxChange
+        )
+        Spacer(modifier = Modifier.height(BUTTON_GAP))
+        VerticalPositionRow(
+            positionPct = verticalPositionPct,
+            onPositionPctChange = onVerticalPositionPctChange
+        )
+        Spacer(modifier = Modifier.height(BUTTON_GAP))
+        PositionBezelRow(
+            position = position,
+            onPositionChange = onPositionChange
+        )
+        Spacer(modifier = Modifier.height(BUTTON_GAP))
+        KeyPressColorRow(
+            color = color,
+            onColorChange = onColorChange
+        )
+    }
+}
+
+/** The animation's size in pixels: a slider plus a precise px entry. */
+@Composable
+private fun SizePxRow(
+    sizePx: Int,
+    onSizePxChange: (Int) -> Unit
+) {
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.key_press_animation_size),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stringResource(R.string.key_press_animation_size_value, sizePx),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Slider(
+            value = sizePx.toFloat(),
+            onValueChange = { value ->
+                onSizePxChange(value.coerceIn(MIN_KEY_PRESS_ANIMATION_SIZE_PX.toFloat()..MAX_KEY_PRESS_ANIMATION_SIZE_PX.toFloat()).toInt())
+            },
+            valueRange = MIN_KEY_PRESS_ANIMATION_SIZE_PX.toFloat()..MAX_KEY_PRESS_ANIMATION_SIZE_PX.toFloat(),
+            steps = (MAX_KEY_PRESS_ANIMATION_SIZE_PX - MIN_KEY_PRESS_ANIMATION_SIZE_PX),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = sizePx.toString(),
+                onValueChange = { text ->
+                    val parsed = text.trim().toIntOrNull()
+                    if (parsed != null) {
+                        onSizePxChange(parsed.coerceIn(MIN_KEY_PRESS_ANIMATION_SIZE_PX, MAX_KEY_PRESS_ANIMATION_SIZE_PX))
+                    }
+                },
+                modifier = Modifier.width(80.dp),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "px",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Distance from the chosen bezel edge, in pixels: a slider plus a precise px entry. */
+@Composable
+private fun InsetPxRow(
+    insetPx: Int,
+    onInsetPxChange: (Int) -> Unit
+) {
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.key_press_animation_inset),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stringResource(R.string.key_press_animation_inset_value, insetPx),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Slider(
+            value = insetPx.toFloat(),
+            onValueChange = { value ->
+                onInsetPxChange(value.coerceIn(MIN_KEY_PRESS_ANIMATION_INSET_PX.toFloat()..MAX_KEY_PRESS_ANIMATION_INSET_PX.toFloat()).toInt())
+            },
+            valueRange = MIN_KEY_PRESS_ANIMATION_INSET_PX.toFloat()..MAX_KEY_PRESS_ANIMATION_INSET_PX.toFloat(),
+            steps = (MAX_KEY_PRESS_ANIMATION_INSET_PX - MIN_KEY_PRESS_ANIMATION_INSET_PX),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = insetPx.toString(),
+                onValueChange = { text ->
+                    val parsed = text.trim().toIntOrNull()
+                    if (parsed != null) {
+                        onInsetPxChange(parsed.coerceIn(MIN_KEY_PRESS_ANIMATION_INSET_PX, MAX_KEY_PRESS_ANIMATION_INSET_PX))
+                    }
+                },
+                modifier = Modifier.width(80.dp),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "px",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Vertical position as a percent from top to bottom of the screen. */
+@Composable
+private fun VerticalPositionRow(
+    positionPct: Int,
+    onPositionPctChange: (Int) -> Unit
+) {
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.key_press_animation_vertical_position),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stringResource(R.string.key_press_animation_vertical_position_value, positionPct),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Slider(
+            value = positionPct.toFloat(),
+            onValueChange = { value ->
+                onPositionPctChange(value.coerceIn(MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT.toFloat()..MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT.toFloat()).toInt())
+            },
+            valueRange = MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT.toFloat()..MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT.toFloat(),
+            steps = (MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT - MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/** Which bezel the animation hugs: left or right. */
+@Composable
+private fun PositionBezelRow(
+    position: KeyPressAnimationPosition,
+    onPositionChange: (KeyPressAnimationPosition) -> Unit
+) {
+    Column {
+        Text(
+            text = stringResource(R.string.key_press_animation_position),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(LABEL_GAP))
+        Row(
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            PositionBezelCell(
+                labelRes = R.string.key_press_animation_position_left,
+                position = KeyPressAnimationPosition.LEFT,
+                selected = position == KeyPressAnimationPosition.LEFT,
+                onClick = { onPositionChange(KeyPressAnimationPosition.LEFT) }
+            )
+            PositionBezelCell(
+                labelRes = R.string.key_press_animation_position_right,
+                position = KeyPressAnimationPosition.RIGHT,
+                selected = position == KeyPressAnimationPosition.RIGHT,
+                onClick = { onPositionChange(KeyPressAnimationPosition.RIGHT) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PositionBezelCell(
+    labelRes: Int,
+    position: KeyPressAnimationPosition,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val backgroundColor = if (selected) {
+        MaterialTheme.colorScheme.tertiaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    Box(
+        modifier = Modifier
+            .size(96.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(backgroundColor)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onTertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+    }
+}
+
+/** Color picker: black or white. */
+@Composable
+private fun KeyPressColorRow(
+    color: Int,
+    onColorChange: (Int) -> Unit
+) {
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.key_press_animation_color),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (color == 0xFF000000.toInt()) {
+                    stringResource(R.string.key_press_animation_color_black)
+                } else {
+                    stringResource(R.string.key_press_animation_color_white)
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            ColorSwatch(
+                color = 0xFFFFFFFF.toInt(),
+                selected = color != 0xFF000000.toInt(),
+                onClick = { onColorChange(0xFFFFFFFF.toInt()) }
+            )
+            ColorSwatch(
+                color = 0xFF000000.toInt(),
+                selected = color == 0xFF000000.toInt(),
+                onClick = { onColorChange(0xFF000000.toInt()) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColorSwatch(
+    color: Int,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val strokeColor = if (selected) {
+        MaterialTheme.colorScheme.tertiary
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color(color))
+            .border(2.dp, strokeColor, CircleShape)
+            .clickable(onClick = onClick)
+    )
+}
+
+/**
+ * Opens Android's "display over other apps" list for this app. Without that grant the press
+ * animation cannot be drawn over other apps, so the user is sent straight to the toggle.
+ */
+internal fun openOverlayPermissionSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (error: android.content.ActivityNotFoundException) {
+        Toast.makeText(context, R.string.overlay_permission_unavailable, Toast.LENGTH_LONG).show()
     }
 }
 

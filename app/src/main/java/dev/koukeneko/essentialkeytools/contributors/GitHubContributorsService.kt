@@ -45,7 +45,7 @@ class GitHubContributorsService(private val endpoint: String = DEFAULT_ENDPOINT)
 
     companion object {
         private const val DEFAULT_ENDPOINT =
-            "https://api.github.com/repos/KoukeNeko/EssentialKeyTools/contributors"
+            "https://api.github.com/repos/NJ-techdev/EssentialKeyTools/contributors"
         private const val USER_AGENT = "EssentialKeyTools-App"
         private const val ACCEPT_HEADER = "application/vnd.github+json"
         private const val CONNECT_TIMEOUT_MS = 10_000

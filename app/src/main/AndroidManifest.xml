@@ -7,6 +7,9 @@
     <!-- Optional vibration confirming that an Essential Key gesture ran its action. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Required for the key-press depression overlay to draw over other apps. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- Entering or leaving silent counts as a Do Not Disturb change, so the ringer-cycle action
          needs this declared for the app to appear under Settings' Do Not Disturb access list. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -70,6 +73,12 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+
+        <service
+            android:name=".service.KeyPressOverlayService"
+            android:exported="false"
+            android:label="@string/key_press_overlay_service_label" />
+
         <!-- Receives the Shizuku binder so the unlock wizard can disable packages through it. -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

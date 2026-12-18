@@ -8,6 +8,7 @@
     <!-- Accessibility service -->
     <string name="accessibility_service_label">Essential Key detection</string>
     <string name="accessibility_service_description">Detects Essential Key presses and runs the shortcuts you assigned. It does not read screen content or text fields.</string>
+    <string name="key_press_overlay_service_label">Key press animation overlay</string>
 
     <!-- Home navigation -->
     <string name="action_open_accessibility_settings">Enable service</string>
@@ -206,6 +207,26 @@
     <!-- Screen lock -->
     <string name="section_screen_lock">Screen lock</string>
     <string name="screen_lock_only_when_unlocked">Run actions only when unlocked</string>
+
+    <!-- Key press animation -->
+    <string name="section_key_press_animation">Key press animation</string>
+    <string name="key_press_animation_body">Show a tiny iPhone-style depression when the Essential Key is pressed. Works even when the app is backgrounded.</string>
+    <string name="key_press_animation_enabled">Play press animation</string>
+<string name="key_press_animation_size">Size</string>
+<string name="key_press_animation_size_value">%1$d px</string>
+<string name="key_press_animation_inset">Inset</string>
+<string name="key_press_animation_inset_value">%1$d px</string>
+<string name="key_press_animation_vertical_position">Vertical position</string>
+<string name="key_press_animation_vertical_position_value">%1$d%%</string>
+<string name="key_press_animation_color">Color</string>
+<string name="key_press_animation_color_black">Black</string>
+<string name="key_press_animation_color_white">White</string>
+<string name="key_press_animation_position">Position</string>
+<string name="key_press_animation_position_left">Left bezel</string>
+<string name="key_press_animation_position_right">Right bezel</string>
+    <string name="overlay_permission_body">Android needs permission to draw the press animation over other apps. Essential Key Tools only draws the animation and never reads what is on screen.</string>
+    <string name="action_open_overlay_settings">Allow display over other apps</string>
+    <string name="overlay_permission_unavailable">Could not open the display-over-other-apps settings.</string>
 
     <string name="section_help">Help</string>
 

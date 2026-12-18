@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import dev.koukeneko.essentialkeytools.core.KeyGesture
+import dev.koukeneko.essentialkeytools.service.KeyPressOverlayService
 import dev.koukeneko.essentialkeytools.settings.OnboardingState
 import dev.koukeneko.essentialkeytools.settings.SettingsRepository
 import dev.koukeneko.essentialkeytools.ui.components.FloatingNavBar
@@ -79,6 +80,9 @@ class MainActivity : ComponentActivity() {
         // Read before the first frame so a Material You user never sees the Nothing palette flash by.
         // The preferences file is tiny, so blocking here costs milliseconds.
         val initialThemeStyle = runBlocking { repository.themeStyle.first() }
+        // The press animation is drawn by an overlay window, so the overlay service is started while
+        // the app is in the foreground; the accessibility service keeps it alive in the background.
+        KeyPressOverlayService.start(this)
         setContent {
             val themeStyle by repository.themeStyle.collectAsState(initial = initialThemeStyle)
             EssentialKeyToolsTheme(themeStyle = themeStyle) {

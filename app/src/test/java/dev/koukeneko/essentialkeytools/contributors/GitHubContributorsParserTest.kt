@@ -10,8 +10,8 @@ class GitHubContributorsParserTest {
     fun parse_readsHandleAndProfileUrl() {
         val json = """
             [
-              {"login":"KoukeNeko","html_url":"https://github.com/KoukeNeko","contributions":42},
-              {"login":"octocat","html_url":"https://github.com/octocat","contributions":3}
+              {"login":"NJ-techdev","html_url":"https://github.com/NJ-techdev","contributions":42},
+              {"login":"KoukeNeko","html_url":"https://github.com/KoukeNeko","contributions":10}
             ]
         """.trimIndent()
 
@@ -19,8 +19,8 @@ class GitHubContributorsParserTest {
 
         assertEquals(
             listOf(
-                Contributor("KoukeNeko", "https://github.com/KoukeNeko"),
-                Contributor("octocat", "https://github.com/octocat")
+                Contributor("NJ-techdev", "https://github.com/NJ-techdev"),
+                Contributor("KoukeNeko", "https://github.com/KoukeNeko")
             ),
             contributors
         )

@@ -2,6 +2,7 @@ package dev.koukeneko.essentialkeytools.service
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -16,6 +17,8 @@ import dev.koukeneko.essentialkeytools.settings.GestureActionMap
 import dev.koukeneko.essentialkeytools.settings.HapticPattern
 import dev.koukeneko.essentialkeytools.settings.HapticStrength
 import dev.koukeneko.essentialkeytools.settings.SettingsRepository
+import dev.koukeneko.essentialkeytools.service.KeyPressOverlayController
+import dev.koukeneko.essentialkeytools.service.KeyPressOverlayService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +51,7 @@ class EssentialKeyDetectionService : AccessibilityService() {
     private var customHapticPattern = HapticPattern.DEFAULT
     private var hapticsOnActionOnly = false
     private var actionsOnlyWhenUnlocked = false
+    private var keyPressAnimationEnabled = true
     private var suppressNextClassifiedAction = false
     // Tracks which suppression state the current classifier was built for, so a new press can pick
     // up a screen transition without disturbing a multi-tap sequence already in flight.
@@ -59,6 +63,8 @@ class EssentialKeyDetectionService : AccessibilityService() {
         actionExecutor = ActionExecutor(context = this, accessibilityService = this)
         keyHaptics = KeyHaptics(this)
         keyguardManager = getSystemService(KeyguardManager::class.java)
+        // Start the overlay service so it can draw the press animation even when backgrounded.
+        KeyPressOverlayService.start(this)
         collectSettings()
     }
 
@@ -86,6 +92,9 @@ class EssentialKeyDetectionService : AccessibilityService() {
         }
         serviceScope.launch {
             repository.actionsOnlyWhenUnlocked.collect { enabled -> actionsOnlyWhenUnlocked = enabled }
+        }
+        serviceScope.launch {
+            repository.keyPressAnimationEnabled.collect { enabled -> keyPressAnimationEnabled = enabled }
         }
     }
 
@@ -163,6 +172,20 @@ class EssentialKeyDetectionService : AccessibilityService() {
                 timestampMs = event.eventTime
             )
         )
+
+        // Trigger the key-press depression overlay animation if enabled.
+        if (keyPressAnimationEnabled) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    KeyPressOverlayController.press()
+                    KeyPressOverlayController.scheduleAutoRelease()
+                }
+                KeyEvent.ACTION_UP -> {
+                    KeyPressOverlayController.release()
+                }
+            }
+        }
+
         feedClassifier(event)
         return true
     }
@@ -237,6 +260,7 @@ class EssentialKeyDetectionService : AccessibilityService() {
         suppressNextClassifiedAction = false
         mainHandler.removeCallbacksAndMessages(null)
         serviceScope.cancel()
+        stopService(Intent(this, KeyPressOverlayService::class.java))
     }
 
     companion object {

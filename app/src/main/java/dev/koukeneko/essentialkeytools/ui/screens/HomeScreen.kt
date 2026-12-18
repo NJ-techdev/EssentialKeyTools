@@ -84,6 +84,8 @@ fun HomeScreen(
     val serviceRunningState = rememberServiceRunningState()
     val unlockStatus = rememberUnlockStatus()
     val notificationPolicyAccessGranted = rememberNotificationPolicyAccessGranted()
+    val keyPressAnimationEnabled by repository.keyPressAnimationEnabled.collectAsState(initial = true)
+    val overlayPermissionGranted = rememberOverlayPermissionGranted()
     var showAccessibilityDisclosure by rememberSaveable { mutableStateOf(false) }
 
     if (showAccessibilityDisclosure) {
@@ -126,6 +128,10 @@ fun HomeScreen(
             serviceRunning = serviceRunningState,
             onRequestOpenSettings = { showAccessibilityDisclosure = true }
         )
+        if (keyPressAnimationEnabled && !overlayPermissionGranted) {
+            Spacer(modifier = Modifier.height(CARD_GAP))
+            OverlayPermissionCard()
+        }
         Spacer(modifier = Modifier.height(CARD_GAP))
         UnlockStatusCard(status = unlockStatus, onUnlockWizard = onUnlockWizard)
         Spacer(modifier = Modifier.height(CARD_GAP))
@@ -175,6 +181,39 @@ private fun OnResume(onResume: () -> Unit) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
+
+/**
+ * Reads the "display over other apps" grant the press animation needs, re-checked on resume so
+ * returning from the system permission screen updates the prompt.
+ */
+@Composable
+private fun rememberOverlayPermissionGranted(): Boolean {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    OnResume { granted = Settings.canDrawOverlays(context) }
+    return granted
+}
+
+/** Asks for the overlay grant the press animation needs before it can be drawn. */
+@Composable
+private fun OverlayPermissionCard() {
+    val context = LocalContext.current
+    NothingCard(modifier = Modifier.fillMaxWidth()) {
+        NothingSectionLabel(text = stringResource(R.string.section_key_press_animation))
+        Spacer(modifier = Modifier.height(LABEL_GAP))
+        Text(
+            text = stringResource(R.string.overlay_permission_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
+        NothingButton(
+            text = stringResource(R.string.action_open_overlay_settings),
+            onClick = { openOverlayPermissionSettings(context) },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
