@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ import dev.koukeneko.essentialkeytools.R
 import dev.koukeneko.essentialkeytools.actions.KeyAction
 import dev.koukeneko.essentialkeytools.core.KeyGesture
 import dev.koukeneko.essentialkeytools.glyph.GlyphDevice
+import dev.koukeneko.essentialkeytools.settings.LockMode
+import dev.koukeneko.essentialkeytools.settings.PresetState
 import dev.koukeneko.essentialkeytools.settings.SettingsRepository
 import dev.koukeneko.essentialkeytools.ui.LaunchableApp
 import dev.koukeneko.essentialkeytools.ui.InstalledApps
@@ -70,6 +73,7 @@ private val ICON_TO_LABEL_GAP = 16.dp
  */
 @Composable
 fun ActionPickerScreen(
+    mode: LockMode,
     gesture: KeyGesture,
     onActionSaved: () -> Unit,
     systemBarsPadding: PaddingValues = PaddingValues(),
@@ -78,6 +82,7 @@ fun ActionPickerScreen(
     val context = LocalContext.current
     val repository = remember { SettingsRepository.getInstance(context) }
     val coroutineScope = rememberCoroutineScope()
+    val presetState by repository.presetState.collectAsState(initial = PresetState.DEFAULT)
 
     var apps by remember { mutableStateOf<List<LaunchableApp>>(emptyList()) }
     var appsLoaded by remember { mutableStateOf(false) }
@@ -92,7 +97,7 @@ fun ActionPickerScreen(
 
     fun save(action: KeyAction) {
         coroutineScope.launch {
-            repository.setActionFor(gesture, action)
+            repository.setActionFor(mode, gesture, action)
             onActionSaved()
         }
     }
@@ -123,6 +128,15 @@ fun ActionPickerScreen(
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(modifier = Modifier.height(LABEL_GAP))
+            Text(
+                text = stringResource(if (mode == LockMode.LOCKED) R.string.mode_locked else R.string.mode_unlocked),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val currentAction = presetState.active.mapFor(mode).actionFor(gesture)
+            Spacer(modifier = Modifier.height(LABEL_GAP))
+            ActionLabel(action = currentAction, context = context)
             Spacer(modifier = Modifier.height(TITLE_TO_CONTENT_GAP))
             SearchField(query = query, onQueryChange = { query = it })
             Spacer(modifier = Modifier.height(CARD_GAP))

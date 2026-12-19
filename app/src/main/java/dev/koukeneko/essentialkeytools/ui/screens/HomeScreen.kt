@@ -1,13 +1,14 @@
 package dev.koukeneko.essentialkeytools.ui.screens
 
-import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,8 +18,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -26,10 +32,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -41,8 +49,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.koukeneko.essentialkeytools.R
 import dev.koukeneko.essentialkeytools.actions.KeyAction
 import dev.koukeneko.essentialkeytools.core.KeyGesture
+import dev.koukeneko.essentialkeytools.settings.LockMode
 import dev.koukeneko.essentialkeytools.service.EssentialKeyDetectionService
-import dev.koukeneko.essentialkeytools.settings.GestureActionMap
+import dev.koukeneko.essentialkeytools.settings.Preset
+import dev.koukeneko.essentialkeytools.settings.PresetState
 import dev.koukeneko.essentialkeytools.settings.SettingsRepository
 import dev.koukeneko.essentialkeytools.ui.AppLabelResolver
 import dev.koukeneko.essentialkeytools.ui.UiLabels
@@ -54,6 +64,7 @@ import dev.koukeneko.essentialkeytools.ui.components.StatusDot
 import dev.koukeneko.essentialkeytools.ui.theme.EssentialKeyToolsTheme
 import dev.koukeneko.essentialkeytools.unlock.UnlockStatus
 import dev.koukeneko.essentialkeytools.unlock.UnlockerFactory
+import kotlinx.coroutines.launch
 
 private val SCREEN_PADDING = 24.dp
 private val TITLE_TO_CONTENT_GAP = 32.dp
@@ -61,32 +72,33 @@ private val CARD_GAP = 16.dp
 private val LABEL_GAP = 12.dp
 private val DOT_TO_TEXT_GAP = 12.dp
 private val GESTURE_ROW_GAP = 4.dp
-private val GESTURE_ROW_VERTICAL_PADDING = 14.dp
 private val STATUS_TO_ACTION_GAP = 16.dp
 private val DISCLOSURE_GAP = 12.dp
+private val MODE_SEGMENT_WIDTH = 120.dp
+private val BOTTOM_PADDING = 96.dp
 
 /**
- * The main control panel. Surfaces live service and single-press-unlock status, and one row per
- * gesture showing its mapped action (tap to reassign).
- * Mappings come from [SettingsRepository] reactively so a card updates the moment an action is
- * picked; the unlock status is re-read on resume to catch drift from an OS update.
+ * The main control panel. Surfaces live service and single-press-unlock status, one row per
+ * gesture showing its mapped action (tap to reassign), and the preset list with a manage action.
+ * Gestures are shown per lock mode via the Locked/Unlocked toggle; the action picker is reached by
+ * tapping a row with the mode of that row's map.
  */
 @Composable
 fun HomeScreen(
-    onEditGesture: (KeyGesture) -> Unit,
+    onEditGesture: (LockMode, KeyGesture) -> Unit,
     onUnlockWizard: () -> Unit,
     systemBarsPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val repository = remember { SettingsRepository.getInstance(context) }
-    val actionMap by repository.gestureActionMap.collectAsState(initial = GestureActionMap.EMPTY)
+    val presetState by repository.presetState.collectAsState(PresetState.DEFAULT)
+    var mode by rememberSaveable { mutableStateOf(LockMode.LOCKED) }
+    var showPresetSheet by rememberSaveable { mutableStateOf(false) }
+    var showCreatePresetDialog by rememberSaveable { mutableStateOf(false) }
+    var showAccessibilityDisclosure by rememberSaveable { mutableStateOf(false) }
     val serviceRunningState = rememberServiceRunningState()
     val unlockStatus = rememberUnlockStatus()
-    val notificationPolicyAccessGranted = rememberNotificationPolicyAccessGranted()
-    val keyPressAnimationEnabled by repository.keyPressAnimationEnabled.collectAsState(initial = true)
-    val overlayPermissionGranted = rememberOverlayPermissionGranted()
-    var showAccessibilityDisclosure by rememberSaveable { mutableStateOf(false) }
 
     if (showAccessibilityDisclosure) {
         AccessibilityDisclosureScreen(
@@ -109,6 +121,8 @@ fun HomeScreen(
         return
     }
 
+    val coroutineScope = rememberCoroutineScope()
+
     // Padding sits inside the scroll so the black canvas extends under the bars and the last card
     // clears the nav bar as the content scrolls past it.
     Column(
@@ -128,30 +142,55 @@ fun HomeScreen(
             serviceRunning = serviceRunningState,
             onRequestOpenSettings = { showAccessibilityDisclosure = true }
         )
-        if (keyPressAnimationEnabled && !overlayPermissionGranted) {
-            Spacer(modifier = Modifier.height(CARD_GAP))
-            OverlayPermissionCard()
-        }
         Spacer(modifier = Modifier.height(CARD_GAP))
         UnlockStatusCard(status = unlockStatus, onUnlockWizard = onUnlockWizard)
         Spacer(modifier = Modifier.height(CARD_GAP))
         GesturesCard(
-            actionMap = actionMap,
-            singlePressLocked = unlockStatus != UnlockStatus.FREED,
+            mode = mode,
+            preset = presetState.active,
+            onModeChange = { mode = it },
             onEditGesture = onEditGesture
         )
-        val ringerActionMapped =
-            actionMap.isMapped(KeyAction.RingerCycle) || actionMap.isMapped(KeyAction.ToggleMute)
-        if (ringerActionMapped && !notificationPolicyAccessGranted) {
-            Spacer(modifier = Modifier.height(CARD_GAP))
-            NotificationPolicyCard()
-        }
+        Spacer(modifier = Modifier.height(CARD_GAP))
+        PresetsCard(
+            presetState = presetState,
+            onManagePresets = { showPresetSheet = true }
+        )
+        // Bottom padding clears the floating nav bar.
+        Spacer(modifier = Modifier.height(BOTTOM_PADDING))
+    }
+
+    if (showPresetSheet) {
+        PresetSheet(
+            presetState = presetState,
+            onSelectPreset = { id ->
+                coroutineScope.launch { repository.setActivePreset(id) }
+                showPresetSheet = false
+            },
+            onNewPreset = { showCreatePresetDialog = true },
+            onDismiss = { showPresetSheet = false }
+        )
+    }
+
+    if (showCreatePresetDialog) {
+        NewPresetDialog(
+            repository = repository,
+            onCreated = {
+                showCreatePresetDialog = false
+                showPresetSheet = false
+            },
+            onDismiss = { showCreatePresetDialog = false }
+        )
     }
 }
 
+// ---------------------------------------------------------------------------
+// Service / unlock status cards (kept from the previous layout)
+// ---------------------------------------------------------------------------
+
 /**
- * Reads [EssentialKeyDetectionService.isRunning] and refreshes it whenever the screen resumes so the
- * status is current after the user returns from the system accessibility settings.
+ * Reads [EssentialKeyDetectionService.isRunning] and refreshes it whenever the screen resumes so
+ * the status is current after the user returns from the system accessibility settings.
  */
 @Composable
 private fun rememberServiceRunningState(): Boolean {
@@ -181,39 +220,6 @@ private fun OnResume(onResume: () -> Unit) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-}
-
-/**
- * Reads the "display over other apps" grant the press animation needs, re-checked on resume so
- * returning from the system permission screen updates the prompt.
- */
-@Composable
-private fun rememberOverlayPermissionGranted(): Boolean {
-    val context = LocalContext.current
-    var granted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
-    OnResume { granted = Settings.canDrawOverlays(context) }
-    return granted
-}
-
-/** Asks for the overlay grant the press animation needs before it can be drawn. */
-@Composable
-private fun OverlayPermissionCard() {
-    val context = LocalContext.current
-    NothingCard(modifier = Modifier.fillMaxWidth()) {
-        NothingSectionLabel(text = stringResource(R.string.section_key_press_animation))
-        Spacer(modifier = Modifier.height(LABEL_GAP))
-        Text(
-            text = stringResource(R.string.overlay_permission_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
-        NothingButton(
-            text = stringResource(R.string.action_open_overlay_settings),
-            onClick = { openOverlayPermissionSettings(context) },
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 
@@ -261,77 +267,13 @@ private fun DisabledServiceControls(
     )
 }
 
-/**
- * Offers the Do Not Disturb grant the ringer-cycle action needs to reach silent mode. Callers show
- * it only while that grant is missing, so it disappears once the user returns from settings having
- * given it.
- */
-@Composable
-private fun NotificationPolicyCard() {
-    val context = LocalContext.current
-    NothingCard(modifier = Modifier.fillMaxWidth()) {
-        NothingSectionLabel(text = stringResource(R.string.section_dnd_access))
-        Spacer(modifier = Modifier.height(LABEL_GAP))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(active = false)
-            Spacer(modifier = Modifier.width(DOT_TO_TEXT_GAP))
-            Text(
-                text = stringResource(R.string.dnd_access_not_granted),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
-        Text(
-            text = stringResource(R.string.dnd_access_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(DISCLOSURE_GAP))
-        NothingButton(
-            text = stringResource(R.string.action_open_dnd_access_settings),
-            onClick = { openNotificationPolicyAccessSettings(context) },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-/** Reads the Do Not Disturb grant, re-checked on resume so returning from settings updates the UI. */
-@Composable
-private fun rememberNotificationPolicyAccessGranted(): Boolean {
-    val context = LocalContext.current
-    fun readGranted(): Boolean {
-        val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        return notificationManager?.isNotificationPolicyAccessGranted == true
-    }
-
-    var granted by remember { mutableStateOf(readGranted()) }
-    OnResume { granted = readGranted() }
-    return granted
-}
-
-/**
- * Opens the system Do Not Disturb access list, where the user grants the policy access the ringer
- * cycle needs. The app only appears there because the manifest declares ACCESS_NOTIFICATION_POLICY.
- */
-private fun openNotificationPolicyAccessSettings(context: Context) {
-    val policyAccess = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(policyAccess)
-    } catch (error: android.content.ActivityNotFoundException) {
-        Toast.makeText(context, R.string.dnd_access_settings_unavailable, Toast.LENGTH_LONG).show()
-    }
-}
-
+/** The single-press unlock status card with the unlock wizard button. */
 @Composable
 private fun UnlockStatusCard(status: UnlockStatus, onUnlockWizard: () -> Unit) {
     NothingCard(modifier = Modifier.fillMaxWidth()) {
         NothingSectionLabel(text = stringResource(R.string.section_unlock))
         Spacer(modifier = Modifier.height(LABEL_GAP))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Red dot marks the freed (live) state; gray marks locked/partial — matches StatusDot.
             StatusDot(active = status == UnlockStatus.FREED)
             Spacer(modifier = Modifier.width(DOT_TO_TEXT_GAP))
             Text(
@@ -357,25 +299,77 @@ private fun unlockStatusLabelRes(status: UnlockStatus): Int = when (status) {
     UnlockStatus.NO_CONSUMERS -> R.string.unlock_status_none
 }
 
+// ---------------------------------------------------------------------------
+// Gestures card (mode toggle + one row per gesture)
+// ---------------------------------------------------------------------------
+
 @Composable
 private fun GesturesCard(
-    actionMap: GestureActionMap,
-    singlePressLocked: Boolean,
-    onEditGesture: (KeyGesture) -> Unit
+    mode: LockMode,
+    preset: Preset,
+    onModeChange: (LockMode) -> Unit,
+    onEditGesture: (LockMode, KeyGesture) -> Unit
 ) {
     NothingCard(modifier = Modifier.fillMaxWidth()) {
-        NothingSectionLabel(text = stringResource(R.string.section_gestures))
+        NothingSectionLabel(text = stringResource(R.string.gestures_section_label))
         Spacer(modifier = Modifier.height(LABEL_GAP))
+        ModeToggle(mode = mode, onModeChange = onModeChange)
+        Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
         Column(verticalArrangement = Arrangement.spacedBy(GESTURE_ROW_GAP)) {
             for (gesture in KeyGesture.entries) {
                 GestureRow(
                     gesture = gesture,
-                    action = actionMap.actionFor(gesture),
-                    showLockedHint = gesture == KeyGesture.SINGLE_PRESS && singlePressLocked,
-                    onClick = { onEditGesture(gesture) }
+                    action = preset.mapFor(mode).actionFor(gesture),
+                    onClick = { onEditGesture(mode, gesture) }
                 )
             }
         }
+    }
+}
+
+/** Two-segment pill toggle: the selected segment is a filled light pill with dark text. */
+@Composable
+private fun ModeToggle(mode: LockMode, onModeChange: (LockMode) -> Unit) {
+    Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+        ModeSegment(
+            label = stringResource(R.string.mode_locked),
+            selected = mode == LockMode.LOCKED,
+            onClick = { onModeChange(LockMode.LOCKED) }
+        )
+        ModeSegment(
+            label = stringResource(R.string.mode_unlocked),
+            selected = mode == LockMode.UNLOCKED,
+            onClick = { onModeChange(LockMode.UNLOCKED) }
+        )
+    }
+}
+
+@Composable
+private fun ModeSegment(label: String, selected: Boolean, onClick: () -> Unit) {
+    val backgroundColor = if (selected) {
+        MaterialTheme.colorScheme.tertiaryContainer
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onTertiaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        modifier = Modifier
+            .width(MODE_SEGMENT_WIDTH)
+            .clip(RoundedCornerShape(50))
+            .background(backgroundColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = contentColor
+        )
     }
 }
 
@@ -383,7 +377,6 @@ private fun GesturesCard(
 private fun GestureRow(
     gesture: KeyGesture,
     action: KeyAction,
-    showLockedHint: Boolean,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -391,30 +384,159 @@ private fun GestureRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = GESTURE_ROW_VERTICAL_PADDING),
+            .padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
-            Text(
-                text = stringResource(UiLabels.gestureLabelRes(gesture)),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            if (showLockedHint) {
-                Text(
-                    text = stringResource(R.string.home_locked_by_nothing),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        Text(
+            text = stringResource(UiLabels.gestureLabelRes(gesture)),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
         ActionLabel(action = action, context = context)
     }
 }
 
+// ---------------------------------------------------------------------------
+// Presets card + preset sheet
+// ---------------------------------------------------------------------------
+
 @Composable
-private fun ActionLabel(action: KeyAction, context: Context) {
+private fun PresetsCard(
+    presetState: PresetState,
+    onManagePresets: () -> Unit
+) {
+    NothingCard(modifier = Modifier.fillMaxWidth()) {
+        NothingSectionLabel(text = stringResource(R.string.presets_section_label))
+        Spacer(modifier = Modifier.height(LABEL_GAP))
+        Text(
+            text = stringResource(R.string.preset_active_format, presetState.active.name),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
+        NothingButton(
+            text = stringResource(R.string.manage_presets),
+            onClick = onManagePresets,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PresetSheet(
+    presetState: PresetState,
+    onSelectPreset: (String) -> Unit,
+    onNewPreset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            for (preset in presetState.presets) {
+                PresetRow(
+                    preset = preset,
+                    selected = preset.id == presetState.activePresetId,
+                    onClick = { onSelectPreset(preset.id) }
+                )
+            }
+            NothingButton(
+                text = stringResource(R.string.new_preset),
+                onClick = onNewPreset,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun PresetRow(
+    preset: Preset,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = preset.name,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onBackground
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+        if (selected) {
+            Text(
+                text = "✓",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+        }
+    }
+}
+
+@Composable
+private fun NewPresetDialog(
+    repository: SettingsRepository,
+    onCreated: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val coroutineScope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.new_preset)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.preset_name_hint)) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            NothingButton(
+                text = stringResource(R.string.create),
+                onClick = {
+                    if (name.trim().isNotEmpty()) {
+                        coroutineScope.launch {
+                            repository.createPreset(name)
+                            onCreated()
+                        }
+                    }
+                },
+                enabled = name.trim().isNotEmpty(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        dismissButton = {
+            NothingButton(
+                text = stringResource(R.string.cancel),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Shared action label rendering
+// ---------------------------------------------------------------------------
+
+@Composable
+internal fun ActionLabel(action: KeyAction, context: Context) {
     if (action == KeyAction.None) {
         Text(
             text = stringResource(R.string.action_none_caption),
@@ -435,6 +557,10 @@ private fun ActionLabel(action: KeyAction, context: Context) {
     )
 }
 
+// ---------------------------------------------------------------------------
+// Accessibility settings helpers (kept)
+// ---------------------------------------------------------------------------
+
 private const val HIGHLIGHT_FRAGMENT_ARG_KEY = ":settings:fragment_args_key"
 private const val HIGHLIGHT_SHOW_FRAGMENT_ARGS = ":settings:show_fragment_args"
 
@@ -453,7 +579,7 @@ internal fun openAccessibilitySettings(context: Context) {
         putExtra(HIGHLIGHT_FRAGMENT_ARG_KEY, serviceComponent)
         val highlightBundle = android.os.Bundle()
         highlightBundle.putString(HIGHLIGHT_FRAGMENT_ARG_KEY, serviceComponent)
-        putExtra(HIGHLIGHT_SHOW_FRAGMENT_ARGS, highlightBundle)
+        highlightBundle.putString(HIGHLIGHT_SHOW_FRAGMENT_ARGS, HIGHLIGHT_SHOW_FRAGMENT_ARGS)
     }
     try {
         context.startActivity(highlighted)
@@ -477,7 +603,7 @@ private fun openPlainAccessibilitySettings(context: Context) {
 private fun HomeScreenPreview() {
     EssentialKeyToolsTheme {
         HomeScreen(
-            onEditGesture = {},
+            onEditGesture = { _, _ -> },
             onUnlockWizard = {},
         )
     }

@@ -1,5 +1,6 @@
 package dev.koukeneko.essentialkeytools.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,21 +17,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.koukeneko.essentialkeytools.R
 import dev.koukeneko.essentialkeytools.core.KeyGesture
+import dev.koukeneko.essentialkeytools.settings.LockMode
 import dev.koukeneko.essentialkeytools.service.KeyEventStream
 import dev.koukeneko.essentialkeytools.service.ObservedGesture
 import dev.koukeneko.essentialkeytools.service.ObservedKeyEvent
+import dev.koukeneko.essentialkeytools.settings.Preset
+import dev.koukeneko.essentialkeytools.settings.PresetState
+import dev.koukeneko.essentialkeytools.settings.SettingsRepository
 import dev.koukeneko.essentialkeytools.ui.UiLabels
-import dev.koukeneko.essentialkeytools.ui.components.NothingButton
 import dev.koukeneko.essentialkeytools.ui.components.NothingCard
 import dev.koukeneko.essentialkeytools.ui.components.NothingSectionLabel
 import dev.koukeneko.essentialkeytools.ui.screenContentPadding
@@ -51,10 +57,14 @@ private const val MAX_LOG_ENTRIES = 20
  */
 @Composable
 fun KeyTestScreen(
-    onEditGesture: (KeyGesture) -> Unit,
+    onEditGesture: (LockMode, KeyGesture) -> Unit,
     systemBarsPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val repository = remember { SettingsRepository.getInstance(context) }
+    val presetState by repository.presetState.collectAsState(initial = PresetState.DEFAULT)
+    val activePreset = presetState.active
     val recentEvents = remember { mutableStateListOf<ObservedKeyEvent>() }
     val recentGestures = remember { mutableStateListOf<ObservedGesture>() }
 
@@ -86,7 +96,10 @@ fun KeyTestScreen(
         )
         Spacer(modifier = Modifier.height(TITLE_TO_CONTENT_GAP))
 
-        GestureMappingCard(onEditGesture = onEditGesture)
+        GestureMappingCard(
+            activePreset = activePreset,
+            onEditGesture = { _, gesture -> onEditGesture(LockMode.UNLOCKED, gesture) }
+        )
         Spacer(modifier = Modifier.height(CARD_GAP))
         GestureLogCard(recentGestures = recentGestures)
         Spacer(modifier = Modifier.height(CARD_GAP))
@@ -102,18 +115,31 @@ private fun <T> prependCapped(target: MutableList<T>, item: T) {
 }
 
 @Composable
-private fun GestureMappingCard(onEditGesture: (KeyGesture) -> Unit) {
+private fun GestureMappingCard(
+    activePreset: Preset,
+    onEditGesture: (LockMode, KeyGesture) -> Unit
+) {
+    val context = LocalContext.current
+    val unlockedMap = activePreset.mapFor(LockMode.UNLOCKED)
     NothingCard(modifier = Modifier.fillMaxWidth()) {
         NothingSectionLabel(text = stringResource(R.string.test_edit_mapping))
         Spacer(modifier = Modifier.height(LABEL_GAP))
         Column(verticalArrangement = Arrangement.spacedBy(LOG_ROW_GAP)) {
             for (gesture in KeyGesture.entries) {
-                NothingButton(
-                    text = stringResource(UiLabels.gestureLabelRes(gesture)),
-                    onClick = { onEditGesture(gesture) },
-                    outlined = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = { onEditGesture(LockMode.UNLOCKED, gesture) }),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(UiLabels.gestureLabelRes(gesture)),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    ActionLabel(action = unlockedMap.actionFor(gesture), context = context)
+                }
             }
         }
     }

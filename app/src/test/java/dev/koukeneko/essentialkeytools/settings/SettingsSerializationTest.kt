@@ -121,4 +121,89 @@ class SettingsSerializationTest {
 
         assertEquals(original, decoded.actionFor(gesture))
     }
+
+    // --- Gesture presets ---
+
+    @Test
+    fun decodePresetState_missingIds_migratesLegacyMapToDefaultPreset() {
+        val idKey = SettingsSerialization.actionIdKeyName(KeyGesture.SINGLE_PRESS)
+        val store = storeOf(idKey to KeyAction.ToggleFlashlight.ID)
+
+        val state = SettingsSerialization.decodePresetState(store, false)
+
+        assertEquals(listOf("default"), state.presets.map { it.id })
+        assertEquals(DEFAULT_PRESET_ID, state.activePresetId)
+        assertEquals(KeyAction.ToggleFlashlight, state.active.mapFor(LockMode.LOCKED).actionFor(KeyGesture.SINGLE_PRESS))
+        assertEquals(KeyAction.ToggleFlashlight, state.active.mapFor(LockMode.UNLOCKED).actionFor(KeyGesture.SINGLE_PRESS))
+    }
+
+    @Test
+    fun decodePresetState_legacyWithActionsOnlyWhenUnlocked_true_yieldsEmptyLockedMap() {
+        val idKey = SettingsSerialization.actionIdKeyName(KeyGesture.SINGLE_PRESS)
+        val store = storeOf(idKey to KeyAction.ToggleFlashlight.ID)
+
+        val state = SettingsSerialization.decodePresetState(store, true)
+
+        assertEquals(KeyAction.None, state.active.mapFor(LockMode.LOCKED).actionFor(KeyGesture.SINGLE_PRESS))
+        assertEquals(KeyAction.ToggleFlashlight, state.active.mapFor(LockMode.UNLOCKED).actionFor(KeyGesture.SINGLE_PRESS))
+    }
+
+    @Test
+    fun decodePresetState_roundTripsPresetWithDifferentActionsPerMode() {
+        val preset = Preset(
+            id = "p1",
+            name = "Work",
+            locked = GestureActionMap.EMPTY.with(KeyGesture.SINGLE_PRESS, KeyAction.ToggleFlashlight),
+            unlocked = GestureActionMap.EMPTY.with(
+                KeyGesture.SINGLE_PRESS,
+                KeyAction.LaunchApp("com.example.app")
+            )
+        )
+        val entries = mutableMapOf<String, String>()
+        entries[SettingsSerialization.PRESET_IDS_KEY] = "p1"
+        entries[SettingsSerialization.ACTIVE_PRESET_ID_KEY] = "p1"
+        for ((key, value) in SettingsSerialization.encodePresetKeys(preset)) {
+            if (value != null) entries[key] = value
+        }
+        val store = storeOf(*entries.entries.map { Pair(it.key, it.value) }.toTypedArray())
+
+        val state = SettingsSerialization.decodePresetState(store, false)
+
+        assertEquals("p1", state.activePresetId)
+        assertEquals(KeyAction.ToggleFlashlight, state.active.mapFor(LockMode.LOCKED).actionFor(KeyGesture.SINGLE_PRESS))
+        assertEquals(KeyAction.LaunchApp("com.example.app"), state.active.mapFor(LockMode.UNLOCKED).actionFor(KeyGesture.SINGLE_PRESS))
+    }
+
+    @Test
+    fun decodePresetState_unknownActionId_decodesToNone() {
+        val presetId = "p1"
+        val store = storeOf(
+            SettingsSerialization.PRESET_IDS_KEY to presetId,
+            SettingsSerialization.presetNameKey(presetId) to "Work",
+            SettingsSerialization.presetActionIdKey(presetId, LockMode.LOCKED, KeyGesture.SINGLE_PRESS) to "bogus_action_id"
+        )
+
+        val state = SettingsSerialization.decodePresetState(store, false)
+
+        assertEquals(KeyAction.None, state.active.mapFor(LockMode.LOCKED).actionFor(KeyGesture.SINGLE_PRESS))
+    }
+
+    @Test
+    fun decodePresetState_missingOrUnknownActiveId_fallsBackToFirstPreset() {
+        val store = storeOf(
+            SettingsSerialization.PRESET_IDS_KEY to "a,b"
+        )
+
+        val state = SettingsSerialization.decodePresetState(store, false)
+
+        assertEquals("a", state.active.id)
+
+        val unknownActiveStore = storeOf(
+            SettingsSerialization.PRESET_IDS_KEY to "a,b",
+            SettingsSerialization.ACTIVE_PRESET_ID_KEY to "missing"
+        )
+        val unknownActiveState = SettingsSerialization.decodePresetState(unknownActiveStore, false)
+
+        assertEquals("a", unknownActiveState.active.id)
+    }
 }

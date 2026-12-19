@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import dev.koukeneko.essentialkeytools.core.KeyGesture
+import dev.koukeneko.essentialkeytools.settings.LockMode
 import dev.koukeneko.essentialkeytools.service.KeyPressOverlayService
 import dev.koukeneko.essentialkeytools.settings.OnboardingState
 import dev.koukeneko.essentialkeytools.settings.SettingsRepository
@@ -127,6 +128,7 @@ private fun AppNavigation() {
     var showOnboarding by rememberSaveable { mutableStateOf(!onboardingState.completed) }
     val backStack = remember { mutableStateListOf(Screen.HOME) }
     var gestureBeingEdited by remember { mutableStateOf(KeyGesture.SINGLE_PRESS) }
+    var pickerMode by rememberSaveable { mutableStateOf(LockMode.LOCKED) }
     val current = backStack.last()
     // The tab a page was opened from stays selected while the bar slides away and back.
     val selectedTab = backStack.last { screen -> screen.tab != null }
@@ -166,7 +168,8 @@ private fun AppNavigation() {
         }
     }
 
-    fun editGesture(gesture: KeyGesture) {
+    fun editGesture(mode: LockMode, gesture: KeyGesture) {
+        pickerMode = mode
         gestureBeingEdited = gesture
         navigateTo(Screen.ACTION_PICKER)
     }
@@ -233,7 +236,7 @@ private fun AppNavigation() {
                     Screen.KEY_SETUP -> KeySetupScreen(systemBarsPadding = systemBarsPadding)
 
                     Screen.KEY_TEST -> KeyTestScreen(
-                        onEditGesture = ::editGesture,
+                        onEditGesture = { _, gesture -> editGesture(LockMode.UNLOCKED, gesture) },
                         systemBarsPadding = systemBarsPadding
                     )
 
@@ -251,6 +254,7 @@ private fun AppNavigation() {
                     Screen.HAPTIC_PATTERN -> HapticPatternScreen(systemBarsPadding = systemBarsPadding)
 
                     Screen.ACTION_PICKER -> ActionPickerScreen(
+                        mode = pickerMode,
                         gesture = gestureBeingEdited,
                         onActionSaved = { navigateBack() },
                         systemBarsPadding = systemBarsPadding

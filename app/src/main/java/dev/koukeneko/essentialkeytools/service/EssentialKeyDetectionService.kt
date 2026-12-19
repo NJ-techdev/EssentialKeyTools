@@ -1,7 +1,6 @@
 package dev.koukeneko.essentialkeytools.service
 
 import android.accessibilityservice.AccessibilityService
-import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -12,10 +11,13 @@ import dev.koukeneko.essentialkeytools.actions.KeyAction
 import dev.koukeneko.essentialkeytools.actions.KeyHaptics
 import dev.koukeneko.essentialkeytools.core.KeyGesture
 import dev.koukeneko.essentialkeytools.core.KeyGestureClassifier
+import dev.koukeneko.essentialkeytools.core.LockStateProvider
+import dev.koukeneko.essentialkeytools.core.currentMode
 import dev.koukeneko.essentialkeytools.settings.DEFAULT_ESSENTIAL_KEY_SCAN_CODE
-import dev.koukeneko.essentialkeytools.settings.GestureActionMap
 import dev.koukeneko.essentialkeytools.settings.HapticPattern
 import dev.koukeneko.essentialkeytools.settings.HapticStrength
+import dev.koukeneko.essentialkeytools.settings.Preset
+import dev.koukeneko.essentialkeytools.settings.PresetState
 import dev.koukeneko.essentialkeytools.settings.SettingsRepository
 import dev.koukeneko.essentialkeytools.service.KeyPressOverlayController
 import dev.koukeneko.essentialkeytools.service.KeyPressOverlayService
@@ -33,6 +35,9 @@ import kotlinx.coroutines.launch
  *
  * While the UI's detection screen is active it instead publishes every key event to
  * [KeyEventStream] so the user can capture the Essential Key's scanCode, and suppresses actions.
+ *
+ * Actions are resolved per lock mode at dispatch time: the active preset holds a full gesture map
+ * per mode, and the device lock state selects which map applies.
  */
 class EssentialKeyDetectionService : AccessibilityService() {
 
@@ -41,16 +46,16 @@ class EssentialKeyDetectionService : AccessibilityService() {
 
     private lateinit var actionExecutor: ActionExecutor
     private lateinit var keyHaptics: KeyHaptics
-    private lateinit var keyguardManager: KeyguardManager
 
     // Rebuilt whenever settings change so the classifier reflects the current active gestures.
     private var classifier: KeyGestureClassifier? = null
     private var learnedScanCode = DEFAULT_ESSENTIAL_KEY_SCAN_CODE
-    private var gestureActionMap = GestureActionMap.EMPTY
+    @Volatile
+    private var activePreset: Preset = PresetState.DEFAULT.active
+    private lateinit var lockState: LockStateProvider
     private var hapticStrength = HapticStrength.OFF
     private var customHapticPattern = HapticPattern.DEFAULT
     private var hapticsOnActionOnly = false
-    private var actionsOnlyWhenUnlocked = false
     private var keyPressAnimationEnabled = true
     private var suppressNextClassifiedAction = false
     // Tracks which suppression state the current classifier was built for, so a new press can pick
@@ -62,7 +67,7 @@ class EssentialKeyDetectionService : AccessibilityService() {
         isRunning = true
         actionExecutor = ActionExecutor(context = this, accessibilityService = this)
         keyHaptics = KeyHaptics(this)
-        keyguardManager = getSystemService(KeyguardManager::class.java)
+        lockState = KeyguardLockStateProvider(applicationContext)
         // Start the overlay service so it can draw the press animation even when backgrounded.
         KeyPressOverlayService.start(this)
         collectSettings()
@@ -73,12 +78,12 @@ class EssentialKeyDetectionService : AccessibilityService() {
         serviceScope.launch {
             combine(
                 repository.essentialKeyScanCode,
-                repository.gestureActionMap
-            ) { scanCode, actionMap -> scanCode to actionMap }
-                .collect { (scanCode, actionMap) ->
+                repository.activePreset
+            ) { scanCode, preset -> scanCode to preset }
+                .collect { (scanCode, preset) ->
                     learnedScanCode = scanCode
-                    gestureActionMap = actionMap
-                    rebuildClassifier(actionMap)
+                    activePreset = preset
+                    rebuildClassifier(preset.activeGestures())
                 }
         }
         serviceScope.launch {
@@ -91,37 +96,25 @@ class EssentialKeyDetectionService : AccessibilityService() {
             repository.hapticsOnActionOnly.collect { enabled -> hapticsOnActionOnly = enabled }
         }
         serviceScope.launch {
-            repository.actionsOnlyWhenUnlocked.collect { enabled -> actionsOnlyWhenUnlocked = enabled }
-        }
-        serviceScope.launch {
             repository.keyPressAnimationEnabled.collect { enabled -> keyPressAnimationEnabled = enabled }
         }
     }
 
-    private fun rebuildClassifier(actionMap: GestureActionMap) {
+    private fun rebuildClassifier(enabledGestures: Set<KeyGesture>) {
         classifier?.reset()
         suppressNextClassifiedAction = false
         classifierBuiltWhileSuppressed = KeyEventStream.actionExecutionSuppressed
         classifier = KeyGestureClassifier(
-            enabledGestures = enabledGesturesFor(actionMap),
+            enabledGestures = if (KeyEventStream.actionExecutionSuppressed) {
+                KeyGesture.entries.toSet()
+            } else {
+                enabledGestures
+            },
             scheduler = HandlerGestureScheduler(mainHandler),
             onGesture = ::onGestureClassified,
             onPress = ::onPress
         )
     }
-
-    /**
-     * Only the gestures with a real mapping need recognising; this lets the classifier resolve
-     * simpler gestures without waiting for the multi-tap window. The key-test screen suppresses
-     * action execution precisely so it can show the raw gesture the user pressed, so it needs every
-     * gesture recognised regardless of what is currently mapped.
-     */
-    private fun enabledGesturesFor(actionMap: GestureActionMap): Set<KeyGesture> =
-        if (KeyEventStream.actionExecutionSuppressed) {
-            KeyGesture.entries.toSet()
-        } else {
-            actionMap.activeGestures()
-        }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (KeyEventStream.detectionModeActive) {
@@ -156,7 +149,7 @@ class EssentialKeyDetectionService : AccessibilityService() {
         if (event.action == KeyEvent.ACTION_DOWN &&
             classifierBuiltWhileSuppressed != KeyEventStream.actionExecutionSuppressed
         ) {
-            rebuildClassifier(gestureActionMap)
+            rebuildClassifier(activePreset.activeGestures())
         }
         // Remember that this gesture began on the test screen. Some gestures resolve after a short
         // timeout, when the user may already have navigated away and cleared the screen-wide flag.
@@ -199,12 +192,11 @@ class EssentialKeyDetectionService : AccessibilityService() {
     }
 
     // By default, like a physical button, feedback confirms the press itself rather than waiting
-    // for the gesture to resolve. A press that does nothing, because nothing is mapped or it is
-    // ignored while locked, gets no feedback.
+    // for the gesture to resolve. A press that does nothing, because nothing is mapped, gets no
+    // feedback.
     private fun onPress() {
         if (!hapticsOnActionOnly &&
-            gestureActionMap.activeGestures().isNotEmpty() &&
-            !ignoredWhileLocked()
+            activePreset.activeGestures().isNotEmpty()
         ) {
             keyHaptics.perform(hapticStrength, customHapticPattern)
         }
@@ -216,24 +208,18 @@ class EssentialKeyDetectionService : AccessibilityService() {
         )
         val actionSuppressed = KeyEventStream.actionExecutionSuppressed || suppressNextClassifiedAction
         suppressNextClassifiedAction = false
-        if (!actionSuppressed && !ignoredWhileLocked()) {
-            val action = gestureActionMap.actionFor(gesture)
+        if (!actionSuppressed) {
+            // Evaluated at dispatch time: the lock state selects which mode's map applies.
+            val mode = lockState.currentMode()
+            val action = activePreset.mapFor(mode).actionFor(gesture)
             if (hapticsOnActionOnly && action != KeyAction.None) {
                 keyHaptics.perform(hapticStrength, customHapticPattern)
             }
-            actionExecutor.execute(action)
+            if (action !is KeyAction.None) {
+                actionExecutor.execute(action)
+            }
         }
     }
-
-    /**
-     * Whether the key does nothing right now because actions are limited to an unlocked device.
-     * The test is the lock screen showing, not the screen being off: with the screen off the press
-     * itself wakes the device, so by the time a gesture resolves it is awake and showing the lock
-     * screen. Checked when the action is about to run rather than when the press began, so a press
-     * that straddles the device locking cannot slip through.
-     */
-    private fun ignoredWhileLocked(): Boolean =
-        actionsOnlyWhenUnlocked && keyguardManager.isKeyguardLocked
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // This service filters key events only; window/content events are irrelevant.

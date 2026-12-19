@@ -266,4 +266,25 @@
     <string name="contribute_contributors_loading">Loading contributors…</string>
     <string name="contribute_contributors_error">Couldn\'t load contributors</string>
     <string name="external_link_open_failed">Could not open the link.</string>
+
+    <!-- Gesture presets -->
+    <string name="gestures_section_label">Gestures</string>
+    <string name="mode_locked">Locked</string>
+    <string name="mode_unlocked">Unlocked</string>
+    <string name="presets_section_label">Presets</string>
+    <string name="preset_active_format">Active: %1$s</string>
+    <string name="manage_presets">Manage presets</string>
+    <string name="new_preset">New preset</string>
+    <string name="preset_name_hint">Preset name</string>
+    <string name="create">Create</string>
+    <string name="cancel">Cancel</string>
+    <string name="preset_select_title">Select preset</string>
+
+    <!-- Preset management -->
+    <string name="preset_rename_title">Rename preset</string>
+    <string name="preset_delete_title">Delete preset</string>
+    <string name="preset_delete_confirm">Delete preset %1$s? This cannot be undone.</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_delete">Delete</string>
+    <string name="preset_active_marker">(Active)</string>
 </resources>

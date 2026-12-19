@@ -28,6 +28,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,7 @@ import dev.koukeneko.essentialkeytools.settings.DEFAULT_KEY_PRESS_ANIMATION_SIZE
 import dev.koukeneko.essentialkeytools.settings.DEFAULT_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT
 import dev.koukeneko.essentialkeytools.settings.HapticPattern
 import dev.koukeneko.essentialkeytools.settings.HapticStrength
+import dev.koukeneko.essentialkeytools.settings.PresetState
 import dev.koukeneko.essentialkeytools.settings.KeyPressAnimationPosition
 import dev.koukeneko.essentialkeytools.settings.MAX_KEY_PRESS_ANIMATION_INSET_PX
 import dev.koukeneko.essentialkeytools.settings.MAX_KEY_PRESS_ANIMATION_SIZE_PX
@@ -127,9 +130,7 @@ fun SettingsScreen(
         initial = HapticPattern.DEFAULT
     )
     val hapticsOnActionOnly by repository.hapticsOnActionOnly.collectAsState(initial = false)
-    val actionsOnlyWhenUnlocked by repository.actionsOnlyWhenUnlocked.collectAsState(
-        initial = false
-    )
+    val presetState by repository.presetState.collectAsState(initial = PresetState.DEFAULT)
     val themeStyle by repository.themeStyle.collectAsState(initial = ThemeStyle.NOTHING)
     val keyPressAnimationEnabled by repository.keyPressAnimationEnabled.collectAsState(initial = true)
     val keyPressAnimationSizePx by repository.keyPressAnimationSizePx.collectAsState(initial = DEFAULT_KEY_PRESS_ANIMATION_SIZE_PX)
@@ -194,13 +195,6 @@ fun SettingsScreen(
             }
         )
         Spacer(modifier = Modifier.height(CARD_GAP))
-        ScreenLockCard(
-            actionsOnlyWhenUnlocked = actionsOnlyWhenUnlocked,
-            onChange = { enabled ->
-                coroutineScope.launch { repository.setActionsOnlyWhenUnlocked(enabled) }
-            }
-        )
-        Spacer(modifier = Modifier.height(CARD_GAP))
         ThemeCard(
             selected = themeStyle,
             onSelect = { style -> coroutineScope.launch { repository.setThemeStyle(style) } }
@@ -213,6 +207,144 @@ fun SettingsScreen(
         HelpCard(onDiagnostics = onDiagnostics, onReviewOnboarding = onReviewOnboarding)
         Spacer(modifier = Modifier.height(CARD_GAP))
         ContributionCard()
+        Spacer(modifier = Modifier.height(CARD_GAP))
+        PresetsManagementCard(
+            presetState = presetState,
+            onRename = { id, newName ->
+                coroutineScope.launch { repository.renamePreset(id, newName) }
+            },
+            onDelete = { id ->
+                coroutineScope.launch { repository.deletePreset(id) }
+            }
+        )
+    }
+}
+
+/** Lets the user rename or delete stored gesture presets. The active preset cannot be deleted. */
+@Composable
+private fun PresetsManagementCard(
+    presetState: PresetState,
+    onRename: (String, String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var renameDialogId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameName by rememberSaveable { mutableStateOf("") }
+    var deleteDialogId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteName by rememberSaveable { mutableStateOf("") }
+
+    NothingCard(modifier = Modifier.fillMaxWidth()) {
+        NothingSectionLabel(text = stringResource(R.string.presets_section_label))
+        Spacer(modifier = Modifier.height(LABEL_GAP))
+        Column(verticalArrangement = Arrangement.spacedBy(LABEL_GAP)) {
+            for (preset in presetState.presets) {
+                val active = preset.id == presetState.activePresetId
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = preset.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        if (active) {
+                            Text(
+                                text = stringResource(R.string.preset_active_marker),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(LABEL_GAP))
+                        Row(horizontalArrangement = Arrangement.spacedBy(LABEL_GAP)) {
+                            NothingButton(
+                                text = stringResource(R.string.action_rename),
+                                outlined = true,
+                                onClick = {
+                                    renameDialogId = preset.id
+                                    renameName = preset.name
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            NothingButton(
+                                text = stringResource(R.string.action_delete),
+                                outlined = true,
+                                onClick = {
+                                    deleteDialogId = preset.id
+                                    deleteName = preset.name
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (renameDialogId != null) {
+        AlertDialog(
+            onDismissRequest = { renameDialogId = null },
+            title = { Text(stringResource(R.string.preset_rename_title)) },
+            text = {
+                OutlinedTextField(
+                    value = renameName,
+                    onValueChange = { renameName = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.preset_name_hint)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                NothingButton(
+                    text = stringResource(R.string.action_rename),
+                    onClick = {
+                        val trimmed = renameName.trim()
+                        if (trimmed.isNotBlank()) {
+                            onRename(renameDialogId!!, trimmed)
+                            renameDialogId = null
+                        }
+                    },
+                    enabled = renameName.trim().isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            dismissButton = {
+                NothingButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { renameDialogId = null },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        )
+    }
+
+    if (deleteDialogId != null) {
+        AlertDialog(
+            onDismissRequest = { deleteDialogId = null },
+            title = { Text(stringResource(R.string.preset_delete_title)) },
+            text = { Text(stringResource(R.string.preset_delete_confirm, deleteName)) },
+            confirmButton = {
+                NothingButton(
+                    text = stringResource(R.string.action_delete),
+                    onClick = {
+                        onDelete(deleteDialogId!!)
+                        deleteDialogId = null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            dismissButton = {
+                NothingButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { deleteDialogId = null },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        )
     }
 }
 
@@ -258,20 +390,6 @@ private fun HapticsCard(
             checked = onActionOnly,
             enabled = selected != HapticStrength.OFF,
             onCheckedChange = onActionOnlyChange
-        )
-    }
-}
-
-/** Limits the gestures to a device that is not locked, so a press in a pocket does nothing. */
-@Composable
-private fun ScreenLockCard(actionsOnlyWhenUnlocked: Boolean, onChange: (Boolean) -> Unit) {
-    NothingCard(modifier = Modifier.fillMaxWidth()) {
-        NothingSectionLabel(text = stringResource(R.string.section_screen_lock))
-        Spacer(modifier = Modifier.height(LABEL_GAP))
-        CheckboxOptionRow(
-            label = stringResource(R.string.screen_lock_only_when_unlocked),
-            checked = actionsOnlyWhenUnlocked,
-            onCheckedChange = onChange
         )
     }
 }
