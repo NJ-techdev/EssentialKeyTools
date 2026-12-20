@@ -40,8 +40,9 @@ import dev.koukeneko.essentialkeytools.ui.components.NavBarItem
 import dev.koukeneko.essentialkeytools.ui.components.navBarBackdropSource
 import dev.koukeneko.essentialkeytools.ui.components.rememberNavBarBackdrop
 import dev.koukeneko.essentialkeytools.ui.components.rememberNavBarScroll
-import dev.koukeneko.essentialkeytools.ui.screens.ActionPickerScreen
 import dev.koukeneko.essentialkeytools.ui.screens.DiagnosticsScreen
+import dev.koukeneko.essentialkeytools.ui.screens.ActionPickerScreen
+import dev.koukeneko.essentialkeytools.ui.screens.PresetsAnimationScreen
 import dev.koukeneko.essentialkeytools.ui.screens.HapticPatternScreen
 import dev.koukeneko.essentialkeytools.ui.screens.HomeScreen
 import dev.koukeneko.essentialkeytools.ui.screens.KeySetupScreen
@@ -63,6 +64,7 @@ private enum class Screen(val tab: NavBarItem? = null) {
     HOME(NavBarItem(R.string.nav_home, R.drawable.ic_nav_home)),
     KEY_SETUP(NavBarItem(R.string.action_key_setup, R.drawable.ic_nav_setup)),
     KEY_TEST(NavBarItem(R.string.action_key_test, R.drawable.ic_nav_test)),
+    PRESETS_ANIMATION(NavBarItem(R.string.action_presets_animation, R.drawable.ic_nav_presets)),
     SETTINGS(NavBarItem(R.string.action_open_settings, R.drawable.ic_nav_settings)),
     DIAGNOSTICS,
     UNLOCK_WIZARD,
@@ -244,6 +246,10 @@ private fun AppNavigation() {
                         onEditHapticPattern = { navigateTo(Screen.HAPTIC_PATTERN) },
                         onDiagnostics = { navigateTo(Screen.DIAGNOSTICS) },
                         onReviewOnboarding = { showOnboarding = true },
+                        systemBarsPadding = systemBarsPadding
+                    )
+
+                    Screen.PRESETS_ANIMATION -> PresetsAnimationScreen(
                         systemBarsPadding = systemBarsPadding
                     )
 

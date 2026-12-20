@@ -130,14 +130,7 @@ fun SettingsScreen(
         initial = HapticPattern.DEFAULT
     )
     val hapticsOnActionOnly by repository.hapticsOnActionOnly.collectAsState(initial = false)
-    val presetState by repository.presetState.collectAsState(initial = PresetState.DEFAULT)
     val themeStyle by repository.themeStyle.collectAsState(initial = ThemeStyle.NOTHING)
-    val keyPressAnimationEnabled by repository.keyPressAnimationEnabled.collectAsState(initial = true)
-    val keyPressAnimationSizePx by repository.keyPressAnimationSizePx.collectAsState(initial = DEFAULT_KEY_PRESS_ANIMATION_SIZE_PX)
-    val keyPressAnimationPosition by repository.keyPressAnimationPosition.collectAsState(initial = KeyPressAnimationPosition.LEFT)
-    val keyPressAnimationInsetPx by repository.keyPressAnimationInsetPx.collectAsState(initial = DEFAULT_KEY_PRESS_ANIMATION_INSET_PX)
-    val keyPressAnimationVerticalPositionPct by repository.keyPressAnimationVerticalPositionPct.collectAsState(initial = DEFAULT_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT)
-    val keyPressAnimationColor by repository.keyPressAnimationColor.collectAsState(initial = DEFAULT_KEY_PRESS_ANIMATION_COLOR)
     val coroutineScope = rememberCoroutineScope()
 
     // Padding sits inside the scroll so the canvas extends under the bars and the last card clears
@@ -168,33 +161,6 @@ fun SettingsScreen(
             }
         )
         Spacer(modifier = Modifier.height(CARD_GAP))
-        KeyPressAnimationCard(
-            enabled = keyPressAnimationEnabled,
-            sizePx = keyPressAnimationSizePx,
-            insetPx = keyPressAnimationInsetPx,
-            verticalPositionPct = keyPressAnimationVerticalPositionPct,
-            position = keyPressAnimationPosition,
-            color = keyPressAnimationColor,
-            onChange = { enabled ->
-                coroutineScope.launch { repository.setKeyPressAnimationEnabled(enabled) }
-            },
-            onSizePxChange = { px ->
-                coroutineScope.launch { repository.setKeyPressAnimationSizePx(px) }
-            },
-            onInsetPxChange = { px ->
-                coroutineScope.launch { repository.setKeyPressAnimationInsetPx(px) }
-            },
-            onVerticalPositionPctChange = { pct ->
-                coroutineScope.launch { repository.setKeyPressAnimationVerticalPositionPct(pct) }
-            },
-            onPositionChange = { position ->
-                coroutineScope.launch { repository.setKeyPressAnimationPosition(position) }
-            },
-            onColorChange = { color ->
-                coroutineScope.launch { repository.setKeyPressAnimationColor(color) }
-            }
-        )
-        Spacer(modifier = Modifier.height(CARD_GAP))
         ThemeCard(
             selected = themeStyle,
             onSelect = { style -> coroutineScope.launch { repository.setThemeStyle(style) } }
@@ -207,580 +173,10 @@ fun SettingsScreen(
         HelpCard(onDiagnostics = onDiagnostics, onReviewOnboarding = onReviewOnboarding)
         Spacer(modifier = Modifier.height(CARD_GAP))
         ContributionCard()
-        Spacer(modifier = Modifier.height(CARD_GAP))
-        PresetsManagementCard(
-            presetState = presetState,
-            onRename = { id, newName ->
-                coroutineScope.launch { repository.renamePreset(id, newName) }
-            },
-            onDelete = { id ->
-                coroutineScope.launch { repository.deletePreset(id) }
-            }
-        )
     }
 }
 
-/** Lets the user rename or delete stored gesture presets. The active preset cannot be deleted. */
-@Composable
-private fun PresetsManagementCard(
-    presetState: PresetState,
-    onRename: (String, String) -> Unit,
-    onDelete: (String) -> Unit
-) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    var renameDialogId by rememberSaveable { mutableStateOf<String?>(null) }
-    var renameName by rememberSaveable { mutableStateOf("") }
-    var deleteDialogId by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleteName by rememberSaveable { mutableStateOf("") }
-
-    NothingCard(modifier = Modifier.fillMaxWidth()) {
-        NothingSectionLabel(text = stringResource(R.string.presets_section_label))
-        Spacer(modifier = Modifier.height(LABEL_GAP))
-        Column(verticalArrangement = Arrangement.spacedBy(LABEL_GAP)) {
-            for (preset in presetState.presets) {
-                val active = preset.id == presetState.activePresetId
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = preset.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        if (active) {
-                            Text(
-                                text = stringResource(R.string.preset_active_marker),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(LABEL_GAP))
-                        Row(horizontalArrangement = Arrangement.spacedBy(LABEL_GAP)) {
-                            NothingButton(
-                                text = stringResource(R.string.action_rename),
-                                outlined = true,
-                                onClick = {
-                                    renameDialogId = preset.id
-                                    renameName = preset.name
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            NothingButton(
-                                text = stringResource(R.string.action_delete),
-                                outlined = true,
-                                onClick = {
-                                    deleteDialogId = preset.id
-                                    deleteName = preset.name
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (renameDialogId != null) {
-        AlertDialog(
-            onDismissRequest = { renameDialogId = null },
-            title = { Text(stringResource(R.string.preset_rename_title)) },
-            text = {
-                OutlinedTextField(
-                    value = renameName,
-                    onValueChange = { renameName = it },
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.preset_name_hint)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                NothingButton(
-                    text = stringResource(R.string.action_rename),
-                    onClick = {
-                        val trimmed = renameName.trim()
-                        if (trimmed.isNotBlank()) {
-                            onRename(renameDialogId!!, trimmed)
-                            renameDialogId = null
-                        }
-                    },
-                    enabled = renameName.trim().isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            dismissButton = {
-                NothingButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = { renameDialogId = null },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        )
-    }
-
-    if (deleteDialogId != null) {
-        AlertDialog(
-            onDismissRequest = { deleteDialogId = null },
-            title = { Text(stringResource(R.string.preset_delete_title)) },
-            text = { Text(stringResource(R.string.preset_delete_confirm, deleteName)) },
-            confirmButton = {
-                NothingButton(
-                    text = stringResource(R.string.action_delete),
-                    onClick = {
-                        onDelete(deleteDialogId!!)
-                        deleteDialogId = null
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            dismissButton = {
-                NothingButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = { deleteDialogId = null },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        )
-    }
-}
-
-/** Picks the gesture vibration strength; choosing one plays it so the user can feel the difference. */
-@Composable
-private fun HapticsCard(
-    selected: HapticStrength,
-    customPattern: HapticPattern,
-    onSelect: (HapticStrength) -> Unit,
-    onEditPattern: () -> Unit,
-    onActionOnly: Boolean,
-    onActionOnlyChange: (Boolean) -> Unit
-) {
-    val context = LocalContext.current
-    val keyHaptics = remember(context) { KeyHaptics(context) }
-    NothingCard(modifier = Modifier.fillMaxWidth()) {
-        NothingSectionLabel(text = stringResource(R.string.section_haptics))
-        Spacer(modifier = Modifier.height(LABEL_GAP))
-        Text(
-            text = stringResource(R.string.haptics_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(LABEL_GAP))
-        for (strength in HapticStrength.entries) {
-            RadioOptionRow(
-                label = stringResource(hapticStrengthLabelRes(strength)),
-                selected = strength == selected,
-                onClick = {
-                    keyHaptics.perform(strength, customPattern)
-                    onSelect(strength)
-                }
-            )
-        }
-        NothingButton(
-            text = stringResource(R.string.haptics_edit_pattern),
-            onClick = onEditPattern,
-            outlined = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        CheckboxOptionRow(
-            label = stringResource(R.string.haptics_on_action_only),
-            checked = onActionOnly,
-            enabled = selected != HapticStrength.OFF,
-            onCheckedChange = onActionOnlyChange
-        )
-    }
-}
-
-/** Shows the key-press depression overlay animation on/off toggle, plus its size and position. */
-@Composable
-private fun KeyPressAnimationCard(
-    enabled: Boolean,
-    sizePx: Int,
-    insetPx: Int,
-    verticalPositionPct: Int,
-    position: KeyPressAnimationPosition,
-    color: Int,
-    onChange: (Boolean) -> Unit,
-    onSizePxChange: (Int) -> Unit,
-    onInsetPxChange: (Int) -> Unit,
-    onVerticalPositionPctChange: (Int) -> Unit,
-    onPositionChange: (KeyPressAnimationPosition) -> Unit,
-    onColorChange: (Int) -> Unit
-) {
-    val context = LocalContext.current
-    // Re-read on resume so returning from the system permission screen is reflected.
-    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, enabled) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                overlayGranted = Settings.canDrawOverlays(context)
-                if (overlayGranted && enabled) {
-                    // Permission was just granted, so the overlay window can be created now.
-                    KeyPressOverlayService.start(context)
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    NothingCard(modifier = Modifier.fillMaxWidth()) {
-        NothingSectionLabel(text = stringResource(R.string.section_key_press_animation))
-        Spacer(modifier = Modifier.height(LABEL_GAP))
-        Text(
-            text = stringResource(R.string.key_press_animation_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(LABEL_GAP))
-        CheckboxOptionRow(
-            label = stringResource(R.string.key_press_animation_enabled),
-            checked = enabled,
-            onCheckedChange = { newValue ->
-                onChange(newValue)
-                if (newValue && !Settings.canDrawOverlays(context)) {
-                    openOverlayPermissionSettings(context)
-                }
-            }
-        )
-        if (enabled && !overlayGranted) {
-            Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
-            Text(
-                text = stringResource(R.string.overlay_permission_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(BUTTON_GAP))
-            NothingButton(
-                text = stringResource(R.string.action_open_overlay_settings),
-                onClick = { openOverlayPermissionSettings(context) },
-                outlined = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
-        SizePxRow(
-            sizePx = sizePx,
-            onSizePxChange = onSizePxChange
-        )
-        Spacer(modifier = Modifier.height(BUTTON_GAP))
-        InsetPxRow(
-            insetPx = insetPx,
-            onInsetPxChange = onInsetPxChange
-        )
-        Spacer(modifier = Modifier.height(BUTTON_GAP))
-        VerticalPositionRow(
-            positionPct = verticalPositionPct,
-            onPositionPctChange = onVerticalPositionPctChange
-        )
-        Spacer(modifier = Modifier.height(BUTTON_GAP))
-        PositionBezelRow(
-            position = position,
-            onPositionChange = onPositionChange
-        )
-        Spacer(modifier = Modifier.height(BUTTON_GAP))
-        KeyPressColorRow(
-            color = color,
-            onColorChange = onColorChange
-        )
-    }
-}
-
-/** The animation's size in pixels: a slider plus a precise px entry. */
-@Composable
-private fun SizePxRow(
-    sizePx: Int,
-    onSizePxChange: (Int) -> Unit
-) {
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = stringResource(R.string.key_press_animation_size),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.key_press_animation_size_value, sizePx),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Slider(
-            value = sizePx.toFloat(),
-            onValueChange = { value ->
-                onSizePxChange(value.coerceIn(MIN_KEY_PRESS_ANIMATION_SIZE_PX.toFloat()..MAX_KEY_PRESS_ANIMATION_SIZE_PX.toFloat()).toInt())
-            },
-            valueRange = MIN_KEY_PRESS_ANIMATION_SIZE_PX.toFloat()..MAX_KEY_PRESS_ANIMATION_SIZE_PX.toFloat(),
-            steps = (MAX_KEY_PRESS_ANIMATION_SIZE_PX - MIN_KEY_PRESS_ANIMATION_SIZE_PX),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = sizePx.toString(),
-                onValueChange = { text ->
-                    val parsed = text.trim().toIntOrNull()
-                    if (parsed != null) {
-                        onSizePxChange(parsed.coerceIn(MIN_KEY_PRESS_ANIMATION_SIZE_PX, MAX_KEY_PRESS_ANIMATION_SIZE_PX))
-                    }
-                },
-                modifier = Modifier.width(80.dp),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "px",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-/** Distance from the chosen bezel edge, in pixels: a slider plus a precise px entry. */
-@Composable
-private fun InsetPxRow(
-    insetPx: Int,
-    onInsetPxChange: (Int) -> Unit
-) {
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = stringResource(R.string.key_press_animation_inset),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.key_press_animation_inset_value, insetPx),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Slider(
-            value = insetPx.toFloat(),
-            onValueChange = { value ->
-                onInsetPxChange(value.coerceIn(MIN_KEY_PRESS_ANIMATION_INSET_PX.toFloat()..MAX_KEY_PRESS_ANIMATION_INSET_PX.toFloat()).toInt())
-            },
-            valueRange = MIN_KEY_PRESS_ANIMATION_INSET_PX.toFloat()..MAX_KEY_PRESS_ANIMATION_INSET_PX.toFloat(),
-            steps = (MAX_KEY_PRESS_ANIMATION_INSET_PX - MIN_KEY_PRESS_ANIMATION_INSET_PX),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = insetPx.toString(),
-                onValueChange = { text ->
-                    val parsed = text.trim().toIntOrNull()
-                    if (parsed != null) {
-                        onInsetPxChange(parsed.coerceIn(MIN_KEY_PRESS_ANIMATION_INSET_PX, MAX_KEY_PRESS_ANIMATION_INSET_PX))
-                    }
-                },
-                modifier = Modifier.width(80.dp),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "px",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-/** Vertical position as a percent from top to bottom of the screen. */
-@Composable
-private fun VerticalPositionRow(
-    positionPct: Int,
-    onPositionPctChange: (Int) -> Unit
-) {
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = stringResource(R.string.key_press_animation_vertical_position),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.key_press_animation_vertical_position_value, positionPct),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Slider(
-            value = positionPct.toFloat(),
-            onValueChange = { value ->
-                onPositionPctChange(value.coerceIn(MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT.toFloat()..MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT.toFloat()).toInt())
-            },
-            valueRange = MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT.toFloat()..MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT.toFloat(),
-            steps = (MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT - MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT),
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-/** Which bezel the animation hugs: left or right. */
-@Composable
-private fun PositionBezelRow(
-    position: KeyPressAnimationPosition,
-    onPositionChange: (KeyPressAnimationPosition) -> Unit
-) {
-    Column {
-        Text(
-            text = stringResource(R.string.key_press_animation_position),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(LABEL_GAP))
-        Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            PositionBezelCell(
-                labelRes = R.string.key_press_animation_position_left,
-                position = KeyPressAnimationPosition.LEFT,
-                selected = position == KeyPressAnimationPosition.LEFT,
-                onClick = { onPositionChange(KeyPressAnimationPosition.LEFT) }
-            )
-            PositionBezelCell(
-                labelRes = R.string.key_press_animation_position_right,
-                position = KeyPressAnimationPosition.RIGHT,
-                selected = position == KeyPressAnimationPosition.RIGHT,
-                onClick = { onPositionChange(KeyPressAnimationPosition.RIGHT) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun PositionBezelCell(
-    labelRes: Int,
-    position: KeyPressAnimationPosition,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val backgroundColor = if (selected) {
-        MaterialTheme.colorScheme.tertiaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
-    }
-    Box(
-        modifier = Modifier
-            .size(96.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(backgroundColor)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = stringResource(labelRes),
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) {
-                MaterialTheme.colorScheme.onTertiaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-        )
-    }
-}
-
-/** Color picker: black or white. */
-@Composable
-private fun KeyPressColorRow(
-    color: Int,
-    onColorChange: (Int) -> Unit
-) {
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = stringResource(R.string.key_press_animation_color),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = if (color == 0xFF000000.toInt()) {
-                    stringResource(R.string.key_press_animation_color_black)
-                } else {
-                    stringResource(R.string.key_press_animation_color_white)
-                },
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            ColorSwatch(
-                color = 0xFFFFFFFF.toInt(),
-                selected = color != 0xFF000000.toInt(),
-                onClick = { onColorChange(0xFFFFFFFF.toInt()) }
-            )
-            ColorSwatch(
-                color = 0xFF000000.toInt(),
-                selected = color == 0xFF000000.toInt(),
-                onClick = { onColorChange(0xFF000000.toInt()) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun ColorSwatch(
-    color: Int,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val strokeColor = if (selected) {
-        MaterialTheme.colorScheme.tertiary
-    } else {
-        MaterialTheme.colorScheme.outlineVariant
-    }
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(Color(color))
-            .border(2.dp, strokeColor, CircleShape)
-            .clickable(onClick = onClick)
-    )
-}
-
-/**
- * Opens Android's "display over other apps" list for this app. Without that grant the press
- * animation cannot be drawn over other apps, so the user is sent straight to the toggle.
- */
-internal fun openOverlayPermissionSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(intent)
-    } catch (error: android.content.ActivityNotFoundException) {
-        Toast.makeText(context, R.string.overlay_permission_unavailable, Toast.LENGTH_LONG).show()
-    }
-}
+// PresetsManagementCard and KeyPressAnimationCard moved to PresetsAnimationScreen.kt
 
 @Composable
 private fun CheckboxOptionRow(
@@ -874,6 +270,52 @@ private fun hapticStrengthLabelRes(strength: HapticStrength): Int = when (streng
     HapticStrength.MEDIUM -> R.string.haptics_medium
     HapticStrength.STRONG -> R.string.haptics_strong
     HapticStrength.CUSTOM -> R.string.haptics_custom
+}
+
+/** Picks the gesture vibration strength; choosing one plays it so the user can feel the difference. */
+@Composable
+private fun HapticsCard(
+    selected: HapticStrength,
+    customPattern: HapticPattern,
+    onSelect: (HapticStrength) -> Unit,
+    onEditPattern: () -> Unit,
+    onActionOnly: Boolean,
+    onActionOnlyChange: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val keyHaptics = remember(context) { KeyHaptics(context) }
+    NothingCard(modifier = Modifier.fillMaxWidth()) {
+        NothingSectionLabel(text = stringResource(R.string.section_haptics))
+        Spacer(modifier = Modifier.height(LABEL_GAP))
+        Text(
+            text = stringResource(R.string.haptics_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(LABEL_GAP))
+        for (strength in HapticStrength.entries) {
+            RadioOptionRow(
+                label = stringResource(hapticStrengthLabelRes(strength)),
+                selected = strength == selected,
+                onClick = {
+                    keyHaptics.perform(strength, customPattern)
+                    onSelect(strength)
+                }
+            )
+        }
+        NothingButton(
+            text = stringResource(R.string.haptics_edit_pattern),
+            onClick = onEditPattern,
+            outlined = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        CheckboxOptionRow(
+            label = stringResource(R.string.haptics_on_action_only),
+            checked = onActionOnly,
+            enabled = selected != HapticStrength.OFF,
+            onCheckedChange = onActionOnlyChange
+        )
+    }
 }
 
 /**

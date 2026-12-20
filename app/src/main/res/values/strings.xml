@@ -16,6 +16,7 @@
     <string name="action_open_settings">Settings</string>
     <string name="action_key_setup">Key setup</string>
     <string name="action_key_test">Key test</string>
+    <string name="action_presets_animation">Presets &amp; Overlay</string>
     <string name="action_review_onboarding">Review setup guide</string>
     <string name="action_open_diagnostics">Diagnostics</string>
 
