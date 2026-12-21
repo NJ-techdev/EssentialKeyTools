@@ -15,7 +15,6 @@
     <string name="nav_home">首頁</string>
     <string name="action_open_settings">設定</string>
     <string name="action_key_setup">按鍵設定</string>
-    <string name="action_key_test">按鍵測試</string>
     <string name="action_review_onboarding">重新查看設定指南</string>
     <string name="action_open_diagnostics">診斷</string>
 
@@ -94,8 +93,7 @@
     <string name="setup_saved">已儲存 scan code</string>
     <string name="setup_enable_service_hint">請先啟用無障礙服務,再按下你的按鍵。</string>
 
-    <!-- Key test screen -->
-    <string name="test_title">按鍵測試</string>
+    <!-- Key test -->
     <string name="test_section_events">按鍵事件</string>
     <string name="test_section_gestures">手勢</string>
     <string name="test_empty">尚無事件 — 請按下你的 Essential Key。</string>

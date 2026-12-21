@@ -46,7 +46,6 @@ import dev.koukeneko.essentialkeytools.ui.screens.PresetsAnimationScreen
 import dev.koukeneko.essentialkeytools.ui.screens.HapticPatternScreen
 import dev.koukeneko.essentialkeytools.ui.screens.HomeScreen
 import dev.koukeneko.essentialkeytools.ui.screens.KeySetupScreen
-import dev.koukeneko.essentialkeytools.ui.screens.KeyTestScreen
 import dev.koukeneko.essentialkeytools.ui.screens.OnboardingScreen
 import dev.koukeneko.essentialkeytools.ui.screens.SettingsScreen
 import dev.koukeneko.essentialkeytools.ui.screens.UnlockWizardScreen
@@ -63,7 +62,6 @@ import kotlinx.coroutines.runBlocking
 private enum class Screen(val tab: NavBarItem? = null) {
     HOME(NavBarItem(R.string.nav_home, R.drawable.ic_nav_home)),
     KEY_SETUP(NavBarItem(R.string.action_key_setup, R.drawable.ic_nav_setup)),
-    KEY_TEST(NavBarItem(R.string.action_key_test, R.drawable.ic_nav_test)),
     PRESETS_ANIMATION(NavBarItem(R.string.action_presets_animation, R.drawable.ic_nav_presets)),
     SETTINGS(NavBarItem(R.string.action_open_settings, R.drawable.ic_nav_settings)),
     DIAGNOSTICS,
@@ -235,10 +233,8 @@ private fun AppNavigation() {
                         systemBarsPadding = systemBarsPadding
                     )
 
-                    Screen.KEY_SETUP -> KeySetupScreen(systemBarsPadding = systemBarsPadding)
-
-                    Screen.KEY_TEST -> KeyTestScreen(
-                        onEditGesture = { _, gesture -> editGesture(LockMode.UNLOCKED, gesture) },
+                    Screen.KEY_SETUP -> KeySetupScreen(
+                        onEditGesture = { mode, gesture -> editGesture(mode, gesture) },
                         systemBarsPadding = systemBarsPadding
                     )
 

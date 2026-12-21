@@ -47,7 +47,6 @@ as consent.
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="19%" alt="Action picker" />
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="19%" alt="Unlock wizard" />
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="19%" alt="Key setup" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="19%" alt="Key test" />
 </p>
 
 ## Make one key do more
@@ -154,7 +153,7 @@ Read the complete [Privacy Policy](PRIVACY.md).
 2. **Review the accessibility disclosure** and choose whether to use the service.
 3. **Learn your key** in the *Key setup* tab, then press the Essential Key and save it.
 4. **Choose your shortcuts** by tapping each gesture on the *Home* tab.
-5. **Test the gestures** in the *Key test* tab without executing their mapped actions.
+5. **Test the gestures** below the key setup page without executing their mapped actions.
 6. **Optionally free single press** with the *Unlock wizard* if you do not use Essential Space or
    Recorder.
 

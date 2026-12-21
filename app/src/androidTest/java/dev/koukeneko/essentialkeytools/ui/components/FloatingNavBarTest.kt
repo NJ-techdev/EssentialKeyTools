@@ -40,7 +40,6 @@ class FloatingNavBarTest {
     private val items = listOf(
         NavBarItem(R.string.nav_home, R.drawable.ic_nav_home),
         NavBarItem(R.string.action_key_setup, R.drawable.ic_nav_setup),
-        NavBarItem(R.string.action_key_test, R.drawable.ic_nav_test),
         NavBarItem(R.string.action_open_settings, R.drawable.ic_nav_settings)
     )
 
@@ -54,7 +53,6 @@ class FloatingNavBarTest {
         tabs[0].assertIsNotSelected()
         tabs[1].assertIsSelected()
         tabs[2].assertIsNotSelected()
-        tabs[3].assertIsNotSelected()
     }
 
     @Test
@@ -81,9 +79,9 @@ class FloatingNavBarTest {
         val selected = mutableListOf<Int>()
         showBar(selectedIndex = 0, onSelect = { selected.add(it) })
 
-        composeRule.onAllNodes(isSelectable())[3].performClick()
+        composeRule.onAllNodes(isSelectable())[2].performClick()
 
-        composeRule.runOnIdle { assertEquals(listOf(3), selected) }
+        composeRule.runOnIdle { assertEquals(listOf(2), selected) }
     }
 
     @Test
@@ -91,9 +89,9 @@ class FloatingNavBarTest {
         val selected = mutableListOf<Int>()
         showBar(selectedIndex = 0, onSelect = { selected.add(it) })
 
-        composeRule.onAllNodes(isSelectable())[2].performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onAllNodes(isSelectable())[1].performSemanticsAction(SemanticsActions.OnClick)
 
-        composeRule.runOnIdle { assertEquals(listOf(2), selected) }
+        composeRule.runOnIdle { assertEquals(listOf(1), selected) }
     }
 
     @Test
@@ -101,7 +99,7 @@ class FloatingNavBarTest {
         val selected = mutableListOf<Int>()
         showBar(selectedIndex = 0, onSelect = { selected.add(it) })
         val tabs = composeRule.onAllNodes(isSelectable())
-        val distance = tabs[2].fetchSemanticsNode().boundsInRoot.center.x -
+        val distance = tabs[1].fetchSemanticsNode().boundsInRoot.center.x -
             tabs[0].fetchSemanticsNode().boundsInRoot.center.x
 
         tabs[0].performTouchInput {
@@ -112,7 +110,7 @@ class FloatingNavBarTest {
         }
 
         // Only the tab under the finger on release is picked, not the ones passed over on the way.
-        composeRule.runOnIdle { assertEquals(listOf(2), selected) }
+        composeRule.runOnIdle { assertEquals(listOf(1), selected) }
     }
 
     @Test
@@ -120,7 +118,7 @@ class FloatingNavBarTest {
         val selected = mutableListOf<Int>()
         showBar(selectedIndex = 0, onSelect = { selected.add(it) })
 
-        composeRule.onAllNodes(isSelectable())[2].performTouchInput {
+        composeRule.onAllNodes(isSelectable())[1].performTouchInput {
             down(center)
             moveBy(Offset(0f, -1000f))
             up()
