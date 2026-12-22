@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import dev.koukeneko.essentialkeytools.R
 import dev.koukeneko.essentialkeytools.actions.KeyHaptics
+import dev.koukeneko.essentialkeytools.unlock.UnlockStatus
+import dev.koukeneko.essentialkeytools.unlock.UnlockerFactory
 import dev.koukeneko.essentialkeytools.contributors.Contributor
 import dev.koukeneko.essentialkeytools.contributors.GitHubContributorsService
 import dev.koukeneko.essentialkeytools.settings.DEFAULT_KEY_PRESS_ANIMATION_COLOR
@@ -83,6 +85,7 @@ import dev.koukeneko.essentialkeytools.ui.PRIVACY_POLICY_URL
 import dev.koukeneko.essentialkeytools.ui.components.NothingButton
 import dev.koukeneko.essentialkeytools.ui.components.NothingCard
 import dev.koukeneko.essentialkeytools.ui.components.NothingSectionLabel
+import dev.koukeneko.essentialkeytools.ui.components.StatusDot
 import dev.koukeneko.essentialkeytools.ui.openExternalUrl
 import dev.koukeneko.essentialkeytools.ui.openPlayStoreListing
 import dev.koukeneko.essentialkeytools.ui.screenContentPadding
@@ -120,6 +123,7 @@ fun SettingsScreen(
     onEditHapticPattern: () -> Unit,
     onDiagnostics: () -> Unit,
     onReviewOnboarding: () -> Unit,
+    onUnlockWizard: () -> Unit,
     systemBarsPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier
 ) {
@@ -160,6 +164,8 @@ fun SettingsScreen(
                 coroutineScope.launch { repository.setHapticsOnActionOnly(enabled) }
             }
         )
+        Spacer(modifier = Modifier.height(CARD_GAP))
+        UnlockStatusCard(onUnlockWizard = onUnlockWizard)
         Spacer(modifier = Modifier.height(CARD_GAP))
         ThemeCard(
             selected = themeStyle,
@@ -257,6 +263,40 @@ private fun ThemeCard(selected: ThemeStyle, onSelect: (ThemeStyle) -> Unit) {
             )
         }
     }
+}
+
+/** The single-press unlock status card with the unlock wizard button. */
+@Composable
+private fun UnlockStatusCard(onUnlockWizard: () -> Unit) {
+    val unlocker = UnlockerFactory.create(LocalContext.current)
+    val status = unlocker.readStatus()
+    NothingCard(modifier = Modifier.fillMaxWidth()) {
+        NothingSectionLabel(text = stringResource(R.string.section_unlock))
+        Spacer(modifier = Modifier.height(LABEL_GAP))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatusDot(active = status == UnlockStatus.FREED)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = stringResource(unlockStatusLabelRes(status)),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
+        NothingButton(
+            text = stringResource(R.string.action_open_unlock_wizard),
+            onClick = onUnlockWizard,
+            outlined = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+private fun unlockStatusLabelRes(status: UnlockStatus): Int = when (status) {
+    UnlockStatus.FREED -> R.string.unlock_status_freed
+    UnlockStatus.PARTIALLY_FREED -> R.string.unlock_status_partial
+    UnlockStatus.LOCKED -> R.string.unlock_status_locked
+    UnlockStatus.NO_CONSUMERS -> R.string.unlock_status_none
 }
 
 private fun themeStyleLabelRes(style: ThemeStyle): Int = when (style) {

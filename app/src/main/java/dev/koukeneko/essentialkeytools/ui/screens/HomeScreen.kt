@@ -62,8 +62,7 @@ import dev.koukeneko.essentialkeytools.ui.components.NothingCard
 import dev.koukeneko.essentialkeytools.ui.components.NothingSectionLabel
 import dev.koukeneko.essentialkeytools.ui.components.StatusDot
 import dev.koukeneko.essentialkeytools.ui.theme.EssentialKeyToolsTheme
-import dev.koukeneko.essentialkeytools.unlock.UnlockStatus
-import dev.koukeneko.essentialkeytools.unlock.UnlockerFactory
+
 import kotlinx.coroutines.launch
 
 private val SCREEN_PADDING = 24.dp
@@ -98,7 +97,6 @@ fun HomeScreen(
     var showCreatePresetDialog by rememberSaveable { mutableStateOf(false) }
     var showAccessibilityDisclosure by rememberSaveable { mutableStateOf(false) }
     val serviceRunningState = rememberServiceRunningState()
-    val unlockStatus = rememberUnlockStatus()
 
     if (showAccessibilityDisclosure) {
         AccessibilityDisclosureScreen(
@@ -143,7 +141,7 @@ fun HomeScreen(
             onRequestOpenSettings = { showAccessibilityDisclosure = true }
         )
         Spacer(modifier = Modifier.height(CARD_GAP))
-        UnlockStatusCard(status = unlockStatus, onUnlockWizard = onUnlockWizard)
+        
         Spacer(modifier = Modifier.height(CARD_GAP))
         GesturesCard(
             mode = mode,
@@ -197,16 +195,6 @@ private fun rememberServiceRunningState(): Boolean {
     var running by remember { mutableStateOf(EssentialKeyDetectionService.isRunning) }
     OnResume { running = EssentialKeyDetectionService.isRunning }
     return running
-}
-
-/** Reads the live single-press unlock status, re-checked on resume to catch OS-update drift. */
-@Composable
-private fun rememberUnlockStatus(): UnlockStatus {
-    val context = LocalContext.current
-    val unlocker = remember { UnlockerFactory.create(context) }
-    var status by remember { mutableStateOf(unlocker.readStatus()) }
-    OnResume { status = unlocker.readStatus() }
-    return status
 }
 
 @Composable
@@ -265,38 +253,6 @@ private fun DisabledServiceControls(
         onClick = onRequestOpenSettings,
         modifier = Modifier.fillMaxWidth()
     )
-}
-
-/** The single-press unlock status card with the unlock wizard button. */
-@Composable
-private fun UnlockStatusCard(status: UnlockStatus, onUnlockWizard: () -> Unit) {
-    NothingCard(modifier = Modifier.fillMaxWidth()) {
-        NothingSectionLabel(text = stringResource(R.string.section_unlock))
-        Spacer(modifier = Modifier.height(LABEL_GAP))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(active = status == UnlockStatus.FREED)
-            Spacer(modifier = Modifier.width(DOT_TO_TEXT_GAP))
-            Text(
-                text = stringResource(unlockStatusLabelRes(status)),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        Spacer(modifier = Modifier.height(STATUS_TO_ACTION_GAP))
-        NothingButton(
-            text = stringResource(R.string.action_open_unlock_wizard),
-            onClick = onUnlockWizard,
-            outlined = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-private fun unlockStatusLabelRes(status: UnlockStatus): Int = when (status) {
-    UnlockStatus.FREED -> R.string.unlock_status_freed
-    UnlockStatus.PARTIALLY_FREED -> R.string.unlock_status_partial
-    UnlockStatus.LOCKED -> R.string.unlock_status_locked
-    UnlockStatus.NO_CONSUMERS -> R.string.unlock_status_none
 }
 
 // ---------------------------------------------------------------------------

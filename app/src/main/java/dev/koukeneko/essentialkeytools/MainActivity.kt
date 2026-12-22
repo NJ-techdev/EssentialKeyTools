@@ -242,6 +242,7 @@ private fun AppNavigation() {
                         onEditHapticPattern = { navigateTo(Screen.HAPTIC_PATTERN) },
                         onDiagnostics = { navigateTo(Screen.DIAGNOSTICS) },
                         onReviewOnboarding = { showOnboarding = true },
+                        onUnlockWizard = { navigateTo(Screen.UNLOCK_WIZARD) },
                         systemBarsPadding = systemBarsPadding
                     )
 
