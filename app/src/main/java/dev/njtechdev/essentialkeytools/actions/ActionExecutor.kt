@@ -17,6 +17,12 @@ import dev.njtechdev.essentialkeytools.R
 import dev.njtechdev.essentialkeytools.glyph.GlyphDevice
 import dev.njtechdev.essentialkeytools.glyph.GlyphLight
 import dev.njtechdev.essentialkeytools.glyph.MatrixGlyphLight
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withContext
 
 /**
  * Runs a [KeyAction]. Actions that need system-level reach (screenshot, lock screen) require the
@@ -35,8 +41,12 @@ class ActionExecutor(
         // that is reliable across devices, so we mirror the last toggle we issued.
     }
 
+    private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+
     private var torchEnabled = false
     private var silentUnavailableHintShown = false
+    private var cachedBackCameraId: String? = null
+    private var cachedBackCameraIdResolved = false
 
     // Null on hardware without a Glyph Matrix. Bound lazily on first use rather than at
     // construction, since binding the service is pointless if the action is never triggered.
@@ -47,34 +57,62 @@ class ActionExecutor(
     private var glyphLightOn = false
 
     fun execute(action: KeyAction) {
-        when (action) {
-            is KeyAction.None -> Unit
-            is KeyAction.LaunchApp -> launchApp(action.packageName)
-            is KeyAction.ToggleFlashlight -> toggleFlashlight()
-            is KeyAction.TakeScreenshot -> performGlobalAction(
-                AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT,
-                R.string.error_screenshot_failed
-            )
-            is KeyAction.LockScreen -> performGlobalAction(
-                AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN,
-                R.string.error_lock_screen_failed
-            )
-            is KeyAction.OpenQuickSettings -> performGlobalAction(
-                AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS,
-                R.string.error_quick_settings_failed
-            )
-            is KeyAction.MediaPlayPause ->
-                dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            is KeyAction.MediaNext -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
-            is KeyAction.MediaPrevious -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-            is KeyAction.RingerCycle -> cycleRingerMode()
-            is KeyAction.ToggleMute -> toggleMute()
-            is KeyAction.OpenCamera -> openCamera()
-            is KeyAction.OpenVoiceAssistant -> startActivity(
-                Intent(Intent.ACTION_VOICE_COMMAND),
-                R.string.error_voice_assistant_unavailable
-            )
-            is KeyAction.ToggleGlyphLight -> toggleGlyphLight()
+        if (action is KeyAction.None) return
+        scope.launch {
+            when (action) {
+                is KeyAction.None -> Unit
+                is KeyAction.LaunchApp -> {
+                    val intent = withContext(Dispatchers.IO) {
+                        context.packageManager.getLaunchIntentForPackage(action.packageName)
+                    }
+                    if (intent == null) {
+                        Log.w(TAG, "No launch intent for package ${action.packageName}")
+                        toast(R.string.error_app_not_found)
+                    } else {
+                        startActivity(intent, R.string.error_app_not_found)
+                    }
+                }
+                is KeyAction.ToggleFlashlight -> {
+                    withContext(Dispatchers.IO) {
+                        toggleFlashlight()
+                    }
+                }
+                is KeyAction.TakeScreenshot -> performGlobalAction(
+                    AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT,
+                    R.string.error_screenshot_failed
+                )
+                is KeyAction.LockScreen -> performGlobalAction(
+                    AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN,
+                    R.string.error_lock_screen_failed
+                )
+                is KeyAction.OpenQuickSettings -> performGlobalAction(
+                    AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS,
+                    R.string.error_quick_settings_failed
+                )
+                is KeyAction.MediaPlayPause ->
+                    dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                is KeyAction.MediaNext -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+                is KeyAction.MediaPrevious -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                is KeyAction.RingerCycle -> cycleRingerMode()
+                is KeyAction.ToggleMute -> toggleMute()
+                is KeyAction.OpenCamera -> {
+                    val intent = withContext(Dispatchers.IO) {
+                        val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                        val camAction = if (keyguardManager?.isKeyguardLocked == true) {
+                            MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE
+                        } else {
+                            MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA
+                        }
+                        Intent(camAction)
+                    }
+                    startActivity(intent, R.string.error_camera_unavailable)
+                }
+                is KeyAction.OpenVoiceAssistant -> startActivity(
+                    Intent(Intent.ACTION_VOICE_COMMAND),
+                    R.string.error_voice_assistant_unavailable
+                )
+                is KeyAction.ToggleGlyphLight -> toggleGlyphLight()
+            }
         }
     }
 
@@ -158,7 +196,8 @@ class ActionExecutor(
     }
 
     private fun backCameraWithFlashOrNull(cameraManager: CameraManager): String? {
-        return try {
+        if (cachedBackCameraIdResolved) return cachedBackCameraId
+        cachedBackCameraId = try {
             cameraManager.cameraIdList.firstOrNull { cameraId ->
                 val characteristics = cameraManager.getCameraCharacteristics(cameraId)
                 val hasFlash =
@@ -170,6 +209,8 @@ class ActionExecutor(
             Log.w(TAG, "Could not enumerate cameras", error)
             null
         }
+        cachedBackCameraIdResolved = true
+        return cachedBackCameraId
     }
 
     private fun performGlobalAction(globalAction: Int, failureMessageRes: Int) {

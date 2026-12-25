@@ -55,19 +55,15 @@ class KeyPressOverlayService : Service() {
     private var overlayView: KeyPressOverlayView? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private var currentSizePx = DEFAULT_KEY_PRESS_ANIMATION_SIZE_PX
+    private var currentInsetPx = DEFAULT_KEY_PRESS_ANIMATION_INSET_PX
+    private var currentVerticalPct = DEFAULT_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT
+    private var currentPosition = KeyPressAnimationPosition.LEFT
+    private var currentColor = DEFAULT_KEY_PRESS_ANIMATION_COLOR
+
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        createOverlayIfAllowed()
-        serviceScope.launch {
-            KeyPressOverlayController.isPressed.collectLatest { pressed ->
-                overlayView?.let { view ->
-                    if (pressed) view.animatePress() else view.animateRelease()
-                }
-            }
-        }
-        // The size, inset, vertical position, bezel side and color are read live so a change in
-        // Settings applies without a restart.
         val repository = SettingsRepository.getInstance(this)
         serviceScope.launch {
             combine(
@@ -80,6 +76,11 @@ class KeyPressOverlayService : Service() {
                 OverlayAppearance(sizePx, insetPx, verticalPct, position, color)
             }
                 .collect { appearance ->
+                    currentSizePx = appearance.sizePx
+                    currentInsetPx = appearance.insetPx
+                    currentVerticalPct = appearance.verticalPositionPct
+                    currentPosition = appearance.position
+                    currentColor = appearance.color
                     overlayView?.apply {
                         updateAppearance(
                             appearance.sizePx,
@@ -91,16 +92,48 @@ class KeyPressOverlayService : Service() {
                     }
                 }
         }
+        serviceScope.launch {
+            KeyPressOverlayController.isPressed.collectLatest { pressed ->
+                if (pressed) {
+                    showOverlayAndPress()
+                } else {
+                    releaseOverlay()
+                }
+            }
+        }
+    }
+
+    private fun showOverlayAndPress() {
+        if (!Settings.canDrawOverlays(this)) return
+        val view = overlayView ?: KeyPressOverlayView(this).also { v ->
+            v.updateAppearance(currentSizePx, currentInsetPx, currentVerticalPct, currentPosition, currentColor)
+            val params = LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.TYPE_APPLICATION_OVERLAY,
+                LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE,
+                android.graphics.PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+            }
+            try {
+                windowManager.addView(v, params)
+                overlayView = v
+            } catch (error: Exception) {
+                return
+            }
+        }
+        view.animatePress()
+    }
+
+    private fun releaseOverlay() {
+        val view = overlayView ?: return
+        view.animateRelease {
+            removeOverlay()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // The overlay permission can be granted or revoked while the service is alive, so the
-        // window is re-checked on every start rather than only when the service is created.
-        if (Settings.canDrawOverlays(this)) {
-            if (overlayView == null) createOverlayIfAllowed()
-        } else {
-            removeOverlay()
-        }
         return START_STICKY
     }
 
@@ -111,29 +144,6 @@ class KeyPressOverlayService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    private fun createOverlayIfAllowed() {
-        if (!Settings.canDrawOverlays(this) || overlayView != null) {
-            return
-        }
-        val view = KeyPressOverlayView(this)
-        val params = LayoutParams(
-            LayoutParams.MATCH_PARENT,
-            LayoutParams.MATCH_PARENT,
-            LayoutParams.TYPE_APPLICATION_OVERLAY,
-            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE,
-            android.graphics.PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-        }
-        try {
-            windowManager.addView(view, params)
-            overlayView = view
-        } catch (error: Exception) {
-            // The permission can be revoked between the check and the add; the next key press
-            // retries, so nothing here is fatal.
-        }
-    }
 
     private fun removeOverlay() {
         val view = overlayView ?: return
@@ -214,12 +224,13 @@ private class KeyPressOverlayView(context: Context) : View(context) {
         )
     }
 
-    fun animateRelease() {
+    fun animateRelease(onEnd: () -> Unit = {}) {
         runAnimator(
             from = pressFraction,
             to = 0f,
             durationMs = RELEASE_DURATION_MS,
-            interpolator = OvershootInterpolator(RELEASE_OVERSHOOT)
+            interpolator = OvershootInterpolator(RELEASE_OVERSHOOT),
+            onEnd = onEnd
         )
     }
 
@@ -227,7 +238,8 @@ private class KeyPressOverlayView(context: Context) : View(context) {
         from: Float,
         to: Float,
         durationMs: Long,
-        interpolator: Interpolator
+        interpolator: Interpolator,
+        onEnd: () -> Unit = {}
     ) {
         animator?.cancel()
         animator = ValueAnimator.ofFloat(from, to).apply {
@@ -237,6 +249,11 @@ private class KeyPressOverlayView(context: Context) : View(context) {
                 pressFraction = valueAnimator.animatedValue as Float
                 invalidate()
             }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    onEnd()
+                }
+            })
             start()
         }
     }

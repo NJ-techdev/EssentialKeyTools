@@ -94,68 +94,68 @@ class SettingsRepository internal constructor(
             completed = preferences[onboardingCompletedKey] ?: false,
             step = OnboardingStep.fromStorageValue(preferences[onboardingStepKey])
         )
-    }
+    }.distinctUntilChanged()
 
     val essentialKeyScanCode: Flow<Int> = dataStore.data.map { preferences ->
         preferences[scanCodeKey] ?: DEFAULT_ESSENTIAL_KEY_SCAN_CODE
-    }
+    }.distinctUntilChanged()
 
     val presetState: Flow<PresetState> = dataStore.data.map { preferences ->
         SettingsSerialization.decodePresetState(
             { keyName -> preferences[stringPreferencesKey(keyName)] },
             preferences[actionsOnlyWhenUnlockedKey] ?: false
         )
-    }
+    }.distinctUntilChanged()
 
     /** The currently active preset; updates whenever the stored active preset changes. */
     val activePreset: Flow<Preset> = presetState.map { it.active }.distinctUntilChanged()
 
     val hapticStrength: Flow<HapticStrength> = dataStore.data.map { preferences ->
         HapticStrength.fromStorageValue(preferences[hapticStrengthKey])
-    }
+    }.distinctUntilChanged()
 
     /** Whether to vibrate once when a gesture runs its action instead of on every press. */
     val hapticsOnActionOnly: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[hapticsOnActionOnlyKey] ?: false
-    }
+    }.distinctUntilChanged()
 
     /** Whether gestures do nothing, vibration included, while the lock screen is showing. */
     val actionsOnlyWhenUnlocked: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[actionsOnlyWhenUnlockedKey] ?: false
-    }
+    }.distinctUntilChanged()
 
     /** Whether the key-press depression overlay animation is enabled. Defaults to true. */
     val keyPressAnimationEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[keyPressAnimationEnabledKey] ?: true
-    }
+    }.distinctUntilChanged()
 
     /** The animation's size in pixels, clamped to the supported range. */
     val keyPressAnimationSizePx: Flow<Int> = dataStore.data.map { preferences ->
         (preferences[keyPressAnimationSizePxKey] ?: DEFAULT_KEY_PRESS_ANIMATION_SIZE_PX)
             .coerceIn(MIN_KEY_PRESS_ANIMATION_SIZE_PX, MAX_KEY_PRESS_ANIMATION_SIZE_PX)
-    }
+    }.distinctUntilChanged()
 
     /** Where the animation is drawn on screen: left or right bezel. */
     val keyPressAnimationPosition: Flow<KeyPressAnimationPosition> = dataStore.data.map { preferences ->
         KeyPressAnimationPosition.fromStorageValue(preferences[keyPressAnimationPositionKey])
-    }
+    }.distinctUntilChanged()
 
     /** Distance from the chosen bezel edge, in pixels. */
     val keyPressAnimationInsetPx: Flow<Int> = dataStore.data.map { preferences ->
         (preferences[keyPressAnimationInsetPxKey] ?: DEFAULT_KEY_PRESS_ANIMATION_INSET_PX)
             .coerceIn(MIN_KEY_PRESS_ANIMATION_INSET_PX, MAX_KEY_PRESS_ANIMATION_INSET_PX)
-    }
+    }.distinctUntilChanged()
 
     /** Vertical position as a percent from top (0) to bottom (100). */
     val keyPressAnimationVerticalPositionPct: Flow<Int> = dataStore.data.map { preferences ->
         (preferences[keyPressAnimationVerticalPositionPctKey] ?: DEFAULT_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT)
             .coerceIn(MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT, MAX_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT)
-    }
+    }.distinctUntilChanged()
 
     /** The semicircle's fill color, stored as an int color (default white = -1). */
     val keyPressAnimationColor: Flow<Int> = dataStore.data.map { preferences ->
         preferences[keyPressAnimationColorKey] ?: DEFAULT_KEY_PRESS_ANIMATION_COLOR
-    }
+    }.distinctUntilChanged()
 
     /** The vibration played by [HapticStrength.CUSTOM]. */
     val customHapticPattern: Flow<HapticPattern> = dataStore.data.map { preferences ->
@@ -166,11 +166,11 @@ class SettingsRepository internal constructor(
             amplitudePercent = preferences[customAmplitudePercentKey]
                 ?: HapticPattern.DEFAULT.amplitudePercent
         ).coerced()
-    }
+    }.distinctUntilChanged()
 
     val themeStyle: Flow<ThemeStyle> = dataStore.data.map { preferences ->
         ThemeStyle.fromStorageValue(preferences[themeStyleKey])
-    }
+    }.distinctUntilChanged()
 
     suspend fun setEssentialKeyScanCode(scanCode: Int) {
         dataStore.edit { preferences ->

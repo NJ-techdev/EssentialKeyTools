@@ -31,9 +31,9 @@ class KeyHaptics(context: Context) {
         val effect = when (strength) {
             HapticStrength.OFF -> return
             HapticStrength.CUSTOM -> return play(customPattern)
-            HapticStrength.LIGHT -> VibrationEffect.createWaveform(LIGHT_TIMINGS, NO_REPEAT)
-            HapticStrength.MEDIUM -> VibrationEffect.createWaveform(MEDIUM_TIMINGS, NO_REPEAT)
-            HapticStrength.STRONG -> VibrationEffect.createWaveform(STRONG_TIMINGS, NO_REPEAT)
+            HapticStrength.LIGHT -> LIGHT_EFFECT
+            HapticStrength.MEDIUM -> MEDIUM_EFFECT
+            HapticStrength.STRONG -> STRONG_EFFECT
         }
         vibrator.vibrate(effect, attributes)
     }
@@ -54,5 +54,9 @@ class KeyHaptics(context: Context) {
         // 40ms was indistinguishable from Light on the Phone (4a); 50ms is clearly longer there.
         val MEDIUM_TIMINGS = longArrayOf(0, 50)
         val STRONG_TIMINGS = longArrayOf(0, 80)
+
+        val LIGHT_EFFECT = VibrationEffect.createWaveform(LIGHT_TIMINGS, NO_REPEAT)
+        val MEDIUM_EFFECT = VibrationEffect.createWaveform(MEDIUM_TIMINGS, NO_REPEAT)
+        val STRONG_EFFECT = VibrationEffect.createWaveform(STRONG_TIMINGS, NO_REPEAT)
     }
 }
