@@ -31,3 +31,33 @@ jobs:
           name: debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download debug APK artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: debug-apk
+          path: release-apk
+
+      - name: Publish to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="release-apk/*.apk"
+          if ! ls $APK >/dev/null 2>&1; then
+            echo "No APK found to publish" >&2
+            exit 1
+          fi
+          TAG="debug-$(date +%Y%m%d-%H%M%S)"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" $APK --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" $APK --repo "$GITHUB_REPOSITORY" \
+              --title "Debug APK $TAG" --notes "Debug build from push to main" \
+              --prerelease --generate-notes
+          fi

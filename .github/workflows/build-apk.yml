@@ -4,9 +4,6 @@ name: Build APK
 # A main-branch push also publishes the artifact as a GitHub pre-release when the matching signed
 # preview tag already exists and GitHub verifies that it points to the exact workflow commit.
 on:
-  push:
-    branches: [ main ]
-  pull_request:
   workflow_dispatch:
 
 permissions:

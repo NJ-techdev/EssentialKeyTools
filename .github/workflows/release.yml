@@ -7,9 +7,6 @@ name: Release
 # the repository: RELEASE_KEYSTORE_BASE64 / RELEASE_STORE_PASSWORD / RELEASE_KEY_PASSWORD / RELEASE_KEY_ALIAS.
 # Optional VT_API_KEY and KOODOUS_TOKEN secrets submit the public release APK for security analysis.
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
