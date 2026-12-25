@@ -172,7 +172,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: dev.koukeneko.essentialkeytools
+          packageName: dev.njtechdev.essentialkeytools
           releaseFiles: app/build/outputs/bundle/release/app-release.aab
           tracks: production
           status: ${{ contains(steps.resolve.outputs.tag, '-') && 'draft' || 'completed' }}
@@ -208,7 +208,7 @@ jobs:
           gem install fastlane -v 2.237.0 --no-document
           fastlane supply \
             --json_key "$JSON_KEY" \
-            --package_name dev.koukeneko.essentialkeytools \
+            --package_name dev.njtechdev.essentialkeytools \
             --version_code "$VERSION_CODE" \
             --metadata_path "$PLAY_METADATA_PATH" \
             --skip_upload_apk \

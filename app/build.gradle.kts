@@ -16,7 +16,7 @@ if (hasReleaseKeystore) {
 }
 
 android {
-    namespace = "dev.koukeneko.essentialkeytools"
+    namespace = "dev.njtechdev.essentialkeytools"
     compileSdk {
         // AndroidX core 1.19.0 and lifecycle 2.11.0 (already pinned in libs.versions.toml)
         // require compiling against API 37; building against 36.1 fails checkDebugAarMetadata.
@@ -25,13 +25,13 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.koukeneko.essentialkeytools"
+        applicationId = "dev.njtechdev.essentialkeytools"
         minSdk = 35
         targetSdk = 36
         // CI derives these from the release tag and passes them as -PversionCode / -PversionName
         // (see release.yml); the literals below are only the fallback for local builds.
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 10018
-        versionName = (project.findProperty("versionName") as String?) ?: "1.0.18"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 10200
+        versionName = (project.findProperty("versionName") as String?) ?: "1.2.00"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

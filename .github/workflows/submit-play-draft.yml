@@ -53,7 +53,7 @@ jobs:
               return 1
             }
           }
-          base=https://androidpublisher.googleapis.com/androidpublisher/v3/applications/dev.koukeneko.essentialkeytools/edits
+          base=https://androidpublisher.googleapis.com/androidpublisher/v3/applications/dev.njtechdev.essentialkeytools/edits
           api -d '{}' "$base" > edit.json
           edit="$base/$(jq -er '.id' edit.json)"
           trap 'api -X DELETE "$edit" >/dev/null || true' EXIT

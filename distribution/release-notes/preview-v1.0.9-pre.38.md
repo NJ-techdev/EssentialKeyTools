@@ -28,7 +28,7 @@ This preview adds a manual, source-aware update check to the home screen.
 
 ### Preview build
 
-- Package: `dev.koukeneko.essentialkeytools.preview`
+- Package: `dev.njtechdev.essentialkeytools.preview`
 - Version: `1.0.9-pre.38` (`10009`)
 - App label: `Essential Key Tools Preview`
 

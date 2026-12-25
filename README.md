@@ -10,14 +10,14 @@
 </p>
 
 <p align="center">
-  <a href="https://play.google.com/store/apps/details?id=dev.koukeneko.essentialkeytools"><img alt="Get it on Google Play" src="logo/google-play-badge.svg" width="220"></a>
+  <a href="https://play.google.com/store/apps/details?id=dev.njtechdev.essentialkeytools"><img alt="Get it on Google Play" src="logo/google-play-badge.svg" width="220"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/NJ-techdev/EssentialKeyTools/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/NJ-techdev/EssentialKeyTools?style=for-the-badge&logo=github&label=RELEASE&color=2196F3"></a>
   <!-- Play publishes only a range, never an exact count, and there is no API for it: this figure is
        read off the store listing by hand and needs updating when the range changes. -->
-  <a href="https://play.google.com/store/apps/details?id=dev.koukeneko.essentialkeytools"><img alt="Google Play downloads" src="https://img.shields.io/badge/GOOGLE_PLAY-1%2C000%2B_DOWNLOADS-414141?style=for-the-badge&logo=googleplay&logoColor=white"></a>
+  <a href="https://play.google.com/store/apps/details?id=dev.njtechdev.essentialkeytools"><img alt="Google Play downloads" src="https://img.shields.io/badge/GOOGLE_PLAY-1%2C000%2B_DOWNLOADS-414141?style=for-the-badge&logo=googleplay&logoColor=white"></a>
   <a href="https://github.com/NJ-techdev/EssentialKeyTools/releases"><img alt="GitHub downloads" src="https://img.shields.io/github/downloads/NJ-techdev/EssentialKeyTools/total?style=for-the-badge&logo=github&label=GITHUB%20DOWNLOADS&color=4CAF50"></a>
   <img alt="Android 15+" src="https://img.shields.io/badge/ANDROID-15%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white">
   <a href="https://github.com/NJ-techdev/EssentialKeyTools/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/NJ-techdev/EssentialKeyTools?style=for-the-badge&logo=github&label=STARS&color=2196F3"></a>
@@ -170,7 +170,7 @@ depends on the Nothing OS build.
 ## Get the app
 
 Install Essential Key Tools from
-[Google Play](https://play.google.com/store/apps/details?id=dev.koukeneko.essentialkeytools) for the
+[Google Play](https://play.google.com/store/apps/details?id=dev.njtechdev.essentialkeytools) for the
 official release and updates delivered through Google Play.
 
 For manual installation, download the signed APK from the

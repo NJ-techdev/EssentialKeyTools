@@ -27,6 +27,6 @@
 
 # Shizuku instantiates the user service by class name in another process, so nothing in this app
 # references its constructor.
--keep class dev.koukeneko.essentialkeytools.unlock.PackageToggleService {
+-keep class dev.njtechdev.essentialkeytools.unlock.PackageToggleService {
     <init>();
 }

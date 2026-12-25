@@ -36,7 +36,7 @@ jobs:
           gem install fastlane -v 2.237.0 --no-document
           fastlane supply \
             --json_key "$JSON_KEY" \
-            --package_name dev.koukeneko.essentialkeytools \
+            --package_name dev.njtechdev.essentialkeytools \
             --metadata_path fastlane/metadata/android \
             --skip_upload_apk \
             --skip_upload_aab \

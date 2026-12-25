@@ -1,8 +1,7 @@
 name: Build APK
 
-# Mirrors scripts/verify.sh (lint + unit tests + debug assembly) on every push and pull request.
-# A main-branch push also publishes the artifact as a GitHub pre-release when the matching signed
-# preview tag already exists and GitHub verifies that it points to the exact workflow commit.
+# Mirrors scripts/verify.sh (lint + unit tests + assemble) on every push and pull request.
+# A main-branch push publishes the artifact as a GitHub release when the matching signed tag exists.
 on:
   workflow_dispatch:
 
@@ -10,9 +9,10 @@ permissions:
   contents: read
 
 env:
-  PRE_VERSION_NAME: 1.0.19-pre.${{ github.run_number }}
-  PRE_TAG: preview-v1.0.19-pre.${{ github.run_number }}
-  PRE_ARTIFACT_NAME: essential-key-tools-v1.0.19-pre.${{ github.run_number }}
+  VERSION_NAME: 1.2.00
+  VERSION_CODE: 10200
+  TAG: v1.2.00
+  ARTIFACT_NAME: essentialkeytools-1.2.00
 
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -35,13 +35,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Run quality gate and assemble the debug APK
-        run: ./gradlew lint test assembleDebug -PversionName="$PRE_VERSION_NAME" -PversionCode=10019 --stacktrace
+      - name: Run quality gate and assemble APK
+        run: ./gradlew lint test assembleDebug -PversionName="$VERSION_NAME" -PversionCode=$VERSION_CODE --stacktrace
 
-      - name: Upload the debug APK
+      - name: Upload the APK
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.PRE_ARTIFACT_NAME }}
+          name: ${{ env.ARTIFACT_NAME }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
@@ -72,9 +72,9 @@ jobs:
             grep -Eq '^v[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
             echo "publish_preview=false" >> "$GITHUB_OUTPUT"
             echo "Stable release tag found; skipping preview publication."
-          elif [ -z "$(git tag --list "$PRE_TAG")" ]; then
+          elif [ -z "$(git tag --list "$TAG")" ]; then
             echo "publish_preview=false" >> "$GITHUB_OUTPUT"
-            echo "No preview tag $PRE_TAG for this commit; skipping preview publication."
+            echo "No preview tag $TAG for this commit; skipping preview publication."
           else
             echo "publish_preview=true" >> "$GITHUB_OUTPUT"
           fi
@@ -88,11 +88,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_COMMIT: ${{ github.sha }}
         run: |
-          REF_JSON="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$PRE_TAG")"
+          REF_JSON="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")"
           TAG_TYPE="$(jq --raw-output '.object.type' <<< "$REF_JSON")"
           TAG_OBJECT="$(jq --raw-output '.object.sha' <<< "$REF_JSON")"
           if [ "$TAG_TYPE" != "tag" ]; then
-            echo "Preview tag must be a signed annotated tag: $PRE_TAG" >&2
+            echo "Preview tag must be a signed annotated tag: $TAG" >&2
             exit 1
           fi
 
@@ -100,20 +100,20 @@ jobs:
           TAG_COMMIT="$(jq --raw-output '.object.sha' <<< "$TAG_JSON")"
           TAG_VERIFIED="$(jq --raw-output '.verification.verified' <<< "$TAG_JSON")"
           if [ "$TAG_COMMIT" != "$EXPECTED_COMMIT" ]; then
-            echo "$PRE_TAG points to $TAG_COMMIT, expected $EXPECTED_COMMIT" >&2
+            echo "$TAG points to $TAG_COMMIT, expected $EXPECTED_COMMIT" >&2
             exit 1
           fi
           if [ "$TAG_VERIFIED" != "true" ]; then
             TAG_REASON="$(jq --raw-output '.verification.reason' <<< "$TAG_JSON")"
-            echo "GitHub did not verify $PRE_TAG: $TAG_REASON" >&2
+            echo "GitHub did not verify $TAG: $TAG_REASON" >&2
             exit 1
           fi
 
-      - name: Download the verified APK artifact
+      - name: Download the APK artifact
         if: steps.publication.outputs.publish_preview == 'true'
         uses: actions/download-artifact@v7
         with:
-          name: ${{ env.PRE_ARTIFACT_NAME }}
+          name: ${{ env.ARTIFACT_NAME }}
           path: preview-artifact
 
       - name: Prepare the versioned APK
@@ -121,7 +121,7 @@ jobs:
         id: package
         run: |
           SOURCE_APK="preview-artifact/app-debug.apk"
-          RELEASE_APK="EssentialKeyTools-v${PRE_VERSION_NAME}.apk"
+          RELEASE_APK="essentialkeytools-${VERSION_NAME}.apk"
           if [ ! -f "$SOURCE_APK" ]; then
             echo "Missing workflow artifact: $SOURCE_APK" >&2
             exit 1
@@ -153,7 +153,7 @@ jobs:
           KOODOUS_STATUS: ${{ steps.security_scan.outputs.koodous_status }}
           KOODOUS_REPORT_URL: ${{ steps.security_scan.outputs.koodous_report_url }}
         run: |
-          RELEASE_NOTES="distribution/release-notes/${PRE_TAG}.md"
+          RELEASE_NOTES="distribution/release-notes/${TAG}.md"
           if [ ! -f "$RELEASE_NOTES" ]; then
             echo "Missing version-specific release notes: $RELEASE_NOTES" >&2
             exit 1
@@ -165,7 +165,7 @@ jobs:
 
           NOTES="$(mktemp)"
           cp "$RELEASE_NOTES" "$NOTES"
-          RELEASE_TITLE="Essential Key Tools ${PRE_VERSION_NAME/-pre./ pre.}"
+          RELEASE_TITLE="Essential Key Tools ${VERSION_NAME/-pre./ pre.}"
           {
             printf '\n## Security analysis\n\n'
             printf 'Preview APK SHA-256: `%s`\n\n' "$APK_SHA256"
@@ -190,13 +190,13 @@ jobs:
             exit 1
           fi
 
-          if gh release view "$PRE_TAG" >/dev/null 2>&1; then
-            gh release upload "$PRE_TAG" "$RELEASE_APK" --clobber
-            gh release edit "$PRE_TAG" \
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RELEASE_APK" --clobber
+            gh release edit "$TAG" \
               --title "$RELEASE_TITLE" \
               --notes-file "$NOTES" --prerelease --verify-tag
           else
-            gh release create "$PRE_TAG" "$RELEASE_APK" \
+            gh release create "$TAG" "$RELEASE_APK" \
               --title "$RELEASE_TITLE" \
               --notes-file "$NOTES" --prerelease --verify-tag --latest=false
           fi
