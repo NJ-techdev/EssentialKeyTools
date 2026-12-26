@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,12 +31,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +68,7 @@ import dev.njtechdev.essentialkeytools.ui.components.NothingSectionLabel
 import dev.njtechdev.essentialkeytools.ui.components.StatusDot
 import dev.njtechdev.essentialkeytools.ui.theme.EssentialKeyToolsTheme
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val SCREEN_PADDING = 24.dp
@@ -300,16 +306,14 @@ private fun ModeToggle(mode: LockMode, onModeChange: (LockMode) -> Unit) {
 
 @Composable
 private fun ModeSegment(label: String, selected: Boolean, onClick: () -> Unit) {
-    val backgroundColor = if (selected) {
-        MaterialTheme.colorScheme.tertiaryContainer
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.onTertiaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val backgroundColor = animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(durationMillis = 300)
+    ).value
+    val contentColor = animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 300)
+    ).value
     Box(
         modifier = Modifier
             .width(MODE_SEGMENT_WIDTH)

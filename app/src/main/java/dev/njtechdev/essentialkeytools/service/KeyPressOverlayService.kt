@@ -105,23 +105,23 @@ class KeyPressOverlayService : Service() {
 
     private fun showOverlayAndPress() {
         if (!Settings.canDrawOverlays(this)) return
-        val view = overlayView ?: KeyPressOverlayView(this).also { v ->
-            v.updateAppearance(currentSizePx, currentInsetPx, currentVerticalPct, currentPosition, currentColor)
-            val params = LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.TYPE_APPLICATION_OVERLAY,
-                LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE,
-                android.graphics.PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.START
-            }
-            try {
+        val view = overlayView ?: try {
+            KeyPressOverlayView(this).also { v ->
+                v.updateAppearance(currentSizePx, currentInsetPx, currentVerticalPct, currentPosition, currentColor)
+                val params = LayoutParams(
+                    LayoutParams.MATCH_PARENT,
+                    LayoutParams.MATCH_PARENT,
+                    LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE,
+                    android.graphics.PixelFormat.TRANSLUCENT
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.START
+                }
                 windowManager.addView(v, params)
                 overlayView = v
-            } catch (error: Exception) {
-                return
             }
+        } catch (error: Exception) {
+            return
         }
         view.animatePress()
     }
@@ -216,8 +216,10 @@ private class KeyPressOverlayView(context: Context) : View(context) {
     }
 
     fun animatePress() {
+        // Reset fraction if interrupted during a release animation
+        val start = if (pressFraction > 1f) 1f else pressFraction
         runAnimator(
-            from = pressFraction.coerceIn(0f, 1f),
+            from = start.coerceIn(0f, 1f),
             to = 1f,
             durationMs = PRESS_DURATION_MS,
             interpolator = DecelerateInterpolator(PRESS_DECELERATION)
@@ -226,11 +228,14 @@ private class KeyPressOverlayView(context: Context) : View(context) {
 
     fun animateRelease(onEnd: () -> Unit = {}) {
         runAnimator(
-            from = pressFraction,
+            from = pressFraction.coerceIn(0f, 1f),
             to = 0f,
             durationMs = RELEASE_DURATION_MS,
             interpolator = OvershootInterpolator(RELEASE_OVERSHOOT),
-            onEnd = onEnd
+            onEnd = {
+                pressFraction = 0f
+                onEnd()
+            }
         )
     }
 

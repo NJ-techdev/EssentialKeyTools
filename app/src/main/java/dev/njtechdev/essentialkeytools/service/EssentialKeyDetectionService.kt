@@ -49,17 +49,22 @@ class EssentialKeyDetectionService : AccessibilityService() {
 
     // Rebuilt whenever settings change so the classifier reflects the current active gestures.
     private var classifier: KeyGestureClassifier? = null
+    @Volatile
     private var learnedScanCode = DEFAULT_ESSENTIAL_KEY_SCAN_CODE
     @Volatile
     private var activePreset: Preset = PresetState.DEFAULT.active
     private lateinit var lockState: LockStateProvider
+    @Volatile
     private var hapticStrength = HapticStrength.OFF
+    @Volatile
     private var customHapticPattern = HapticPattern.DEFAULT
+    @Volatile
     private var hapticsOnActionOnly = false
+    @Volatile
     private var keyPressAnimationEnabled = true
+    @Volatile
     private var suppressNextClassifiedAction = false
-    // Tracks which suppression state the current classifier was built for, so a new press can pick
-    // up a screen transition without disturbing a multi-tap sequence already in flight.
+    @Volatile
     private var classifierBuiltWhileSuppressed = false
 
     override fun onServiceConnected() {

@@ -7,6 +7,12 @@ import android.widget.Toast
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +62,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import dev.njtechdev.essentialkeytools.R
 import dev.njtechdev.essentialkeytools.settings.DEFAULT_KEY_PRESS_ANIMATION_COLOR
 import dev.njtechdev.essentialkeytools.settings.DEFAULT_KEY_PRESS_ANIMATION_INSET_PX
@@ -67,6 +75,7 @@ import dev.njtechdev.essentialkeytools.settings.MAX_KEY_PRESS_ANIMATION_VERTICAL
 import dev.njtechdev.essentialkeytools.settings.MIN_KEY_PRESS_ANIMATION_INSET_PX
 import dev.njtechdev.essentialkeytools.settings.MIN_KEY_PRESS_ANIMATION_SIZE_PX
 import dev.njtechdev.essentialkeytools.settings.MIN_KEY_PRESS_ANIMATION_VERTICAL_POSITION_PCT
+import dev.njtechdev.essentialkeytools.settings.Preset
 import dev.njtechdev.essentialkeytools.settings.PresetState
 import dev.njtechdev.essentialkeytools.settings.SettingsRepository
 import dev.njtechdev.essentialkeytools.service.KeyPressOverlayService
@@ -74,6 +83,7 @@ import dev.njtechdev.essentialkeytools.ui.components.NothingButton
 import dev.njtechdev.essentialkeytools.ui.components.NothingCard
 import dev.njtechdev.essentialkeytools.ui.components.NothingSectionLabel
 import dev.njtechdev.essentialkeytools.ui.screenContentPadding
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val SCREEN_PADDING = 24.dp
@@ -81,6 +91,8 @@ private val TITLE_TO_CONTENT_GAP = 32.dp
 private val CARD_GAP = 16.dp
 private val LABEL_GAP = 12.dp
 private val ROW_GAP = 4.dp
+private val DELETE_SLIDE_DURATION_MS = 300
+private val DELETE_DIALOG_DISMISS_DELAY_MS = 150
 private val STATUS_TO_ACTION_GAP = 16.dp
 private val BUTTON_GAP = 12.dp
 private val RADIO_TO_TEXT_GAP = 12.dp
@@ -160,10 +172,39 @@ private fun PresetsManagementCard(
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit
 ) {
+    val coroutineScope = rememberCoroutineScope()
     var renameDialogId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameName by rememberSaveable { mutableStateOf("") }
     var deleteDialogId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteName by rememberSaveable { mutableStateOf("") }
+    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    var animatingDeleteId by remember { mutableStateOf<String?>(null) }
+
+    // After the delete dialog is dismissed, start the slide-out animation.
+    LaunchedEffect(pendingDeleteId) {
+        if (pendingDeleteId != null) {
+            coroutineScope.launch {
+                delay(DELETE_DIALOG_DISMISS_DELAY_MS.toLong())
+                if (pendingDeleteId != null) {
+                    animatingDeleteId = pendingDeleteId
+                    pendingDeleteId = null
+                }
+            }
+        }
+    }
+
+    // Once the slide-out animation finishes, actually delete the preset.
+    LaunchedEffect(animatingDeleteId) {
+        if (animatingDeleteId != null) {
+            coroutineScope.launch {
+                delay(DELETE_SLIDE_DURATION_MS.toLong())
+                if (animatingDeleteId != null) {
+                    onDelete(animatingDeleteId!!)
+                    animatingDeleteId = null
+                }
+            }
+        }
+    }
 
     NothingCard(modifier = Modifier.fillMaxWidth()) {
         NothingSectionLabel(text = stringResource(R.string.presets_section_label))
@@ -171,47 +212,20 @@ private fun PresetsManagementCard(
         Column(verticalArrangement = Arrangement.spacedBy(LABEL_GAP)) {
             for (preset in presetState.presets) {
                 val active = preset.id == presetState.activePresetId
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = preset.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        if (active) {
-                            Text(
-                                text = stringResource(R.string.preset_active_marker),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(LABEL_GAP))
-                        Row(horizontalArrangement = Arrangement.spacedBy(LABEL_GAP)) {
-                            NothingButton(
-                                text = stringResource(R.string.action_rename),
-                                outlined = true,
-                                onClick = {
-                                    renameDialogId = preset.id
-                                    renameName = preset.name
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            NothingButton(
-                                text = stringResource(R.string.action_delete),
-                                outlined = true,
-                                onClick = {
-                                    deleteDialogId = preset.id
-                                    deleteName = preset.name
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                val isDeleting = preset.id == animatingDeleteId
+                PresetRowItem(
+                    preset = preset,
+                    active = active,
+                    isDeleting = isDeleting,
+                    onRenameClick = {
+                        renameDialogId = preset.id
+                        renameName = preset.name
+                    },
+                    onDeleteClick = {
+                        deleteDialogId = preset.id
+                        deleteName = preset.name
                     }
-                }
+                )
             }
         }
     }
@@ -262,7 +276,7 @@ private fun PresetsManagementCard(
                 NothingButton(
                     text = stringResource(R.string.action_delete),
                     onClick = {
-                        onDelete(deleteDialogId!!)
+                        pendingDeleteId = deleteDialogId
                         deleteDialogId = null
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -276,6 +290,83 @@ private fun PresetsManagementCard(
                 )
             }
         )
+    }
+}
+
+/** A single preset row that slides off with a red background when being deleted (Gmail style). */
+@Composable
+private fun PresetRowItem(
+    preset: Preset,
+    active: Boolean,
+    isDeleting: Boolean,
+    onRenameClick: () -> Unit,
+    onDeleteClick: () -> Unit
+) {
+                Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .background(
+                if (isDeleting) Color(0xFF800000) else Color.Transparent
+            )
+    ) {
+        if (isDeleting) {
+            Text(
+                text = "\u274C",
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+        AnimatedVisibility(
+            visible = !isDeleting,
+            modifier = Modifier.fillMaxWidth(),
+            enter = fadeIn(),
+            exit = (slideOutHorizontally(
+                animationSpec = tween(
+                    durationMillis = DELETE_SLIDE_DURATION_MS,
+                    easing = LinearOutSlowInEasing
+                )
+            ) + fadeOut(
+                animationSpec = tween(DELETE_SLIDE_DURATION_MS)
+            ))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = preset.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    if (active) {
+                        Text(
+                            text = stringResource(R.string.preset_active_marker),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(LABEL_GAP))
+                    Row(horizontalArrangement = Arrangement.spacedBy(LABEL_GAP)) {
+                        NothingButton(
+                            text = stringResource(R.string.action_rename),
+                            outlined = true,
+                            onClick = onRenameClick,
+                            modifier = Modifier.weight(1f)
+                        )
+                        NothingButton(
+                            text = stringResource(R.string.action_delete),
+                            outlined = true,
+                            onClick = onDeleteClick,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

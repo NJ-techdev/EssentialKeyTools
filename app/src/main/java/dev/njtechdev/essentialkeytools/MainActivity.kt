@@ -35,6 +35,7 @@ import dev.njtechdev.essentialkeytools.settings.LockMode
 import dev.njtechdev.essentialkeytools.service.KeyPressOverlayService
 import dev.njtechdev.essentialkeytools.settings.OnboardingState
 import dev.njtechdev.essentialkeytools.settings.SettingsRepository
+import dev.njtechdev.essentialkeytools.settings.ThemeStyle
 import dev.njtechdev.essentialkeytools.ui.components.FloatingNavBar
 import dev.njtechdev.essentialkeytools.ui.components.NavBarItem
 import dev.njtechdev.essentialkeytools.ui.components.navBarBackdropSource
@@ -78,14 +79,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val repository = SettingsRepository.getInstance(this)
-        // Read before the first frame so a Material You user never sees the Nothing palette flash by.
-        // The preferences file is tiny, so blocking here costs milliseconds.
-        val initialThemeStyle = runBlocking { repository.themeStyle.first() }
+        
         // The press animation is drawn by an overlay window, so the overlay service is started while
         // the app is in the foreground; the accessibility service keeps it alive in the background.
         KeyPressOverlayService.start(this)
+        
         setContent {
-            val themeStyle by repository.themeStyle.collectAsState(initial = initialThemeStyle)
+            val themeStyle by repository.themeStyle.collectAsState(initial = ThemeStyle.NOTHING)
             EssentialKeyToolsTheme(themeStyle = themeStyle) {
                 AppNavigation()
             }

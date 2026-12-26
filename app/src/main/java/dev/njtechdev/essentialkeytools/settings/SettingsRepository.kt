@@ -267,11 +267,7 @@ class SettingsRepository internal constructor(
     suspend fun setActionFor(mode: LockMode, gesture: KeyGesture, action: KeyAction) {
         val persisted = SettingsSerialization.encodeAction(action)
         dataStore.edit { preferences ->
-            ensureMigrated(preferences)
-            val state = SettingsSerialization.decodePresetState(
-                { keyName -> preferences[stringPreferencesKey(keyName)] },
-                preferences[actionsOnlyWhenUnlockedKey] ?: false
-            )
+            val state = decodeAndMigrate(preferences)
             val preset = state.active
 
             val presetActionIdKey = SettingsSerialization.presetActionIdKey(preset.id, mode, gesture)
@@ -293,8 +289,8 @@ class SettingsRepository internal constructor(
         if (trimmed.isBlank()) return null
         var createdId: String? = null
         dataStore.edit { preferences ->
-            ensureMigrated(preferences)
-            val ids = prefsIds(preferences)
+            val state = decodeAndMigrate(preferences)
+            val ids = state.presets.map { it.id }
             if (ids.size < MAX_PRESETS) {
                 val id = SettingsSerialization.newPresetId()
                 createdId = id
@@ -311,8 +307,8 @@ class SettingsRepository internal constructor(
 
     suspend fun setActivePreset(id: String) {
         dataStore.edit { preferences ->
-            ensureMigrated(preferences)
-            if (id in prefsIds(preferences)) {
+            val state = decodeAndMigrate(preferences)
+            if (id in state.presets.map { it.id }) {
                 preferences[stringPreferencesKey(SettingsSerialization.ACTIVE_PRESET_ID_KEY)] = id
             }
         }
@@ -322,8 +318,8 @@ class SettingsRepository internal constructor(
         val trimmed = newName.trim().take(MAX_PRESET_NAME_LENGTH)
         if (trimmed.isBlank()) return
         dataStore.edit { preferences ->
-            ensureMigrated(preferences)
-            if (id in prefsIds(preferences)) {
+            val state = decodeAndMigrate(preferences)
+            if (id in state.presets.map { it.id }) {
                 preferences[stringPreferencesKey(SettingsSerialization.presetNameKey(id))] = trimmed
             }
         }
@@ -331,8 +327,8 @@ class SettingsRepository internal constructor(
 
     suspend fun deletePreset(id: String) {
         dataStore.edit { preferences ->
-            ensureMigrated(preferences)
-            val ids = prefsIds(preferences)
+            val state = decodeAndMigrate(preferences)
+            val ids = state.presets.map { it.id }
             if (id !in ids || ids.size <= 1) return@edit
             val newIds = ids.filter { it != id }
             preferences[stringPreferencesKey(SettingsSerialization.PRESET_IDS_KEY)] = newIds.joinToString(",")
@@ -349,6 +345,30 @@ class SettingsRepository internal constructor(
         }
     }
 
+    private fun decodeAndMigrate(prefs: MutablePreferences): PresetState {
+        if (prefs[stringPreferencesKey(SettingsSerialization.PRESET_IDS_KEY)] == null) {
+            val state = SettingsSerialization.decodePresetState(
+                { keyName -> prefs[stringPreferencesKey(keyName)] },
+                prefs[actionsOnlyWhenUnlockedKey] ?: false
+            )
+            val preset = state.presets.first()
+            for ((key, value) in SettingsSerialization.encodePresetKeys(preset)) {
+                val keyObj = stringPreferencesKey(key)
+                if (value == null) {
+                    prefs.remove(keyObj)
+                } else {
+                    prefs[keyObj] = value
+                }
+            }
+            prefs[stringPreferencesKey(SettingsSerialization.PRESET_IDS_KEY)] = DEFAULT_PRESET_ID
+            prefs[stringPreferencesKey(SettingsSerialization.ACTIVE_PRESET_ID_KEY)] = DEFAULT_PRESET_ID
+        }
+        return SettingsSerialization.decodePresetState(
+            { keyName -> prefs[stringPreferencesKey(keyName)] },
+            prefs[actionsOnlyWhenUnlockedKey] ?: false
+        )
+    }
+
     private fun prefsIds(preferences: Preferences): List<String> {
         return SettingsSerialization.decodePresetState(
             { keyName -> preferences[stringPreferencesKey(keyName)] },
@@ -356,26 +376,7 @@ class SettingsRepository internal constructor(
         ).presets.map { it.id }
     }
 
-    private fun ensureMigrated(prefs: MutablePreferences) {
-        if (prefs[stringPreferencesKey(SettingsSerialization.PRESET_IDS_KEY)] != null) return
-        val state = SettingsSerialization.decodePresetState(
-            { keyName -> prefs[stringPreferencesKey(keyName)] },
-            prefs[actionsOnlyWhenUnlockedKey] ?: false
-        )
-        val preset = state.presets.first()
-        for ((key, value) in SettingsSerialization.encodePresetKeys(preset)) {
-            val keyObj = stringPreferencesKey(key)
-            if (value == null) {
-                prefs.remove(keyObj)
-            } else {
-                prefs[keyObj] = value
-            }
-        }
-        prefs[stringPreferencesKey(SettingsSerialization.PRESET_IDS_KEY)] =
-            DEFAULT_PRESET_ID
-        prefs[stringPreferencesKey(SettingsSerialization.ACTIVE_PRESET_ID_KEY)] =
-            DEFAULT_PRESET_ID
-    }
+    private fun ensureMigrated(prefs: MutablePreferences) {}
 
     companion object {
         @Volatile

@@ -21,12 +21,14 @@ class SettingsRepositoryTest {
     @Test
     fun onboardingStepPersistsUntilOnboardingCompletes() = runBlocking {
         val dataStoreScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val dataStoreFile = File(temporaryFolder.root, "settings.preferences_pb")
+        val folder = temporaryFolder.newFolder()
+        val dataStoreFile = File(folder, "settings.preferences_pb")
         val repository = SettingsRepository(
             PreferenceDataStoreFactory.create(
                 scope = dataStoreScope,
                 produceFile = { dataStoreFile }
             )
+        )
         )
 
         try {
@@ -54,7 +56,8 @@ class SettingsRepositoryTest {
     @Test
     fun hapticStrengthDefaultsOffAndPersists() = runBlocking {
         val dataStoreScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val dataStoreFile = File(temporaryFolder.root, "settings.preferences_pb")
+        val folder = temporaryFolder.newFolder()
+        val dataStoreFile = File(folder, "settings.preferences_pb")
         val repository = SettingsRepository(
             PreferenceDataStoreFactory.create(
                 scope = dataStoreScope,
@@ -78,7 +81,8 @@ class SettingsRepositoryTest {
     @Test
     fun actionsOnlyWhenUnlockedDefaultsOffAndPersists() = runBlocking {
         val dataStoreScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val dataStoreFile = File(temporaryFolder.root, "settings.preferences_pb")
+        val folder = temporaryFolder.newFolder()
+        val dataStoreFile = File(folder, "settings.preferences_pb")
         val repository = SettingsRepository(
             PreferenceDataStoreFactory.create(
                 scope = dataStoreScope,
@@ -102,7 +106,8 @@ class SettingsRepositoryTest {
     @Test
     fun customHapticPatternDefaultsAndPersistsWithinRange() = runBlocking {
         val dataStoreScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val dataStoreFile = File(temporaryFolder.root, "settings.preferences_pb")
+        val folder = temporaryFolder.newFolder()
+        val dataStoreFile = File(folder, "settings.preferences_pb")
         val repository = SettingsRepository(
             PreferenceDataStoreFactory.create(
                 scope = dataStoreScope,
@@ -142,7 +147,7 @@ class SettingsRepositoryTest {
     @Test
     fun themeStyleDefaultsToNothingAndPersists() = runBlocking {
         val dataStoreScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val dataStoreFile = File(temporaryFolder.root, "settings.preferences_pb")
+        val dataStoreFile = temporaryFolder.newFile("settings_${System.nanoTime()}.preferences_pb")
         val repository = SettingsRepository(
             PreferenceDataStoreFactory.create(
                 scope = dataStoreScope,
