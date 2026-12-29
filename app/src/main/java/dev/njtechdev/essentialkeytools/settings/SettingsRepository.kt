@@ -88,6 +88,7 @@ class SettingsRepository internal constructor(
     private val customPulseMillisKey = intPreferencesKey("custom_haptic_pulse_millis")
     private val customFrequencyHzKey = intPreferencesKey("custom_haptic_frequency_hz")
     private val customAmplitudePercentKey = intPreferencesKey("custom_haptic_amplitude_percent")
+    private val glyphDeviceIdKey = stringPreferencesKey("glyph_device_id")
 
     val onboardingState: Flow<OnboardingState> = dataStore.data.map { preferences ->
         OnboardingState(
@@ -172,6 +173,11 @@ class SettingsRepository internal constructor(
         ThemeStyle.fromStorageValue(preferences[themeStyleKey])
     }.distinctUntilChanged()
 
+    /** The cached SDK device id of the detected Nothing phone, or null when undetected. */
+    val glyphDeviceId: Flow<String?> = dataStore.data.map { preferences ->
+        preferences[glyphDeviceIdKey]
+    }.distinctUntilChanged()
+
     suspend fun setEssentialKeyScanCode(scanCode: Int) {
         dataStore.edit { preferences ->
             preferences[scanCodeKey] = scanCode
@@ -210,6 +216,16 @@ class SettingsRepository internal constructor(
     suspend fun setThemeStyle(style: ThemeStyle) {
         dataStore.edit { preferences ->
             preferences[themeStyleKey] = style.storageValue
+        }
+    }
+
+    suspend fun saveGlyphDeviceId(deviceId: String?) {
+        dataStore.edit { preferences ->
+            if (deviceId == null) {
+                preferences.remove(glyphDeviceIdKey)
+            } else {
+                preferences[glyphDeviceIdKey] = deviceId
+            }
         }
     }
 

@@ -48,6 +48,10 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.EssentialKeyTools">
+
+        <!-- API key required by Nothing's Glyph SDK to authorize the app on this device. -->
+        <meta-data android:name="NothingKey" android:value="1897db6d0bfd45318a321a207e3bdbcd" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
