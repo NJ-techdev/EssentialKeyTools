@@ -5,8 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,8 +44,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -50,6 +58,9 @@ import dev.njtechdev.essentialkeytools.R
 import dev.njtechdev.essentialkeytools.actions.KeyAction
 import dev.njtechdev.essentialkeytools.core.KeyGesture
 import dev.njtechdev.essentialkeytools.settings.LockMode
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+
 import dev.njtechdev.essentialkeytools.service.EssentialKeyDetectionService
 import dev.njtechdev.essentialkeytools.settings.Preset
 import dev.njtechdev.essentialkeytools.settings.PresetState
@@ -300,22 +311,32 @@ private fun ModeToggle(mode: LockMode, onModeChange: (LockMode) -> Unit) {
 
 @Composable
 private fun ModeSegment(label: String, selected: Boolean, onClick: () -> Unit) {
-    val backgroundColor = if (selected) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val targetColor = if (selected || isPressed) {
         MaterialTheme.colorScheme.tertiaryContainer
     } else {
         MaterialTheme.colorScheme.surface
     }
+    val animatedBackgroundColor by animateColorAsState(targetColor, label = "backgroundColor")
+
     val contentColor = if (selected) {
         MaterialTheme.colorScheme.onTertiaryContainer
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    
     Box(
         modifier = Modifier
             .width(MODE_SEGMENT_WIDTH)
             .clip(RoundedCornerShape(50))
-            .background(backgroundColor)
-            .clickable(onClick = onClick)
+            .background(animatedBackgroundColor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -503,11 +524,80 @@ internal fun ActionLabel(action: KeyAction, context: Context) {
         is KeyAction.LaunchApp -> AppLabelResolver.labelFor(context, action.packageName)
         else -> stringResource(UiLabels.builtInActionLabelRes(action.id))
     }
-    Text(
+    ScrambleDecodeText(
         text = label,
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
         color = MaterialTheme.colorScheme.onBackground,
-        textAlign = TextAlign.End
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+fun ScrambleDecodeText(
+    text: String,
+    style: TextStyle,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val animationScale = try {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+        )
+    } catch (e: Exception) {
+        1f
+    }
+
+    if (animationScale == 0f) {
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            modifier = modifier,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false
+        )
+        return
+    }
+
+    var displayedText by remember(text) { mutableStateOf("") }
+    val pool = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#$%&*@"
+    
+    LaunchedEffect(text) {
+        val totalDuration = 320L
+        val tickDuration = 30L
+        val startTime = System.currentTimeMillis()
+        
+        while (System.currentTimeMillis() - startTime < totalDuration) {
+            val progress = (System.currentTimeMillis() - startTime).toFloat() / totalDuration
+            val decodedLength = (text.length * progress).toInt()
+            
+            val sb = StringBuilder()
+            for (i in text.indices) {
+                if (i < decodedLength) {
+                    sb.append(text[i])
+                } else if (text[i] == ' ') {
+                    sb.append(' ')
+                } else {
+                    sb.append(pool[Random.nextInt(pool.length)])
+                }
+            }
+            displayedText = sb.toString()
+            delay(tickDuration)
+        }
+        displayedText = text
+    }
+    
+    Text(
+        text = displayedText,
+        style = style,
+        color = color,
+        modifier = modifier,
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        softWrap = false
     )
 }
 
