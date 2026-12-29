@@ -104,7 +104,7 @@ fun ActionPickerScreen(
 
     // Glyph Matrix hardware is a fixed fact of the running device, not something that changes
     // mid-session, so this is cheap to call directly rather than caching it in remember/state.
-    val availableBuiltInActions = if (GlyphDevice.current() != null) {
+    val availableBuiltInActions = if (GlyphDevice.current(context) != null) {
         UiLabels.builtInActions
     } else {
         UiLabels.builtInActions.filter { action -> action != KeyAction.ToggleGlyphLight }

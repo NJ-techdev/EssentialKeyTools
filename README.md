@@ -160,7 +160,10 @@ Read the complete [Privacy Policy](PRIVACY.md).
 ## Compatibility
 
 - Android 15 or newer
-- Nothing phones with an Essential Key
+- Nothing phones with an Essential Key:
+  - Phone (1), Phone (2), Phone (2a), Phone (2a) Plus, Phone (2) Plus
+  - Phone (3), Phone (3a)
+  - Phone (4a) Pro, Phone (4b)
 - English and Traditional Chinese
 
 The app learns the key identifier at runtime instead of assuming every model or firmware reports the
@@ -251,8 +254,8 @@ update-version parsing is covered by JVM unit tests without requiring a device.
 
 ## Third-party software
 
-The Glyph light action on Nothing Phone (3) is built on Nothing's official
-[Glyph Matrix SDK](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit),
+The Glyph light action is built on Nothing's official
+[Glyph Developer Kit](https://github.com/Nothing-Developer-Programme/Glyph-Developer-Kit),
 vendored as `app/libs/glyph-matrix-sdk-2.0.aar` under its own closed-source license (see
 [`app/libs/GLYPH_MATRIX_SDK_LICENSE.md`](app/libs/GLYPH_MATRIX_SDK_LICENSE.md)), separate from this
 project's MIT license below.

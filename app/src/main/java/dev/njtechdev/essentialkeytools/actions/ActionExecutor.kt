@@ -13,7 +13,9 @@ import android.provider.MediaStore
 import android.util.Log
 import android.view.KeyEvent
 import android.widget.Toast
+import com.nothing.ketchum.Glyph
 import dev.njtechdev.essentialkeytools.R
+import dev.njtechdev.essentialkeytools.glyph.FallbackGlyphLight
 import dev.njtechdev.essentialkeytools.glyph.GlyphDevice
 import dev.njtechdev.essentialkeytools.glyph.GlyphLight
 import dev.njtechdev.essentialkeytools.glyph.MatrixGlyphLight
@@ -48,10 +50,17 @@ class ActionExecutor(
     private var cachedBackCameraId: String? = null
     private var cachedBackCameraIdResolved = false
 
-    // Null on hardware without a Glyph Matrix. Bound lazily on first use rather than at
-    // construction, since binding the service is pointless if the action is never triggered.
-    private val glyphLight: GlyphLight? by lazy {
-        GlyphDevice.current()?.let { MatrixGlyphLight(it.sdkDeviceId) }
+    // Bound lazily on first use rather than at construction, since binding the service is
+    // pointless if the action is never triggered. Devices with a recognised Glyph Matrix use the
+    // matrix SDK; every other Nothing phone falls back to toggling all Glyph channels on.
+    private val glyphLight: GlyphLight by lazy {
+        GlyphDevice.current(context)?.let { device ->
+            if (device == GlyphDevice.PHONE_3 || device == GlyphDevice.PHONE_4A_PRO) {
+                MatrixGlyphLight(device.sdkDeviceId)
+            } else {
+                FallbackGlyphLight(context, device.sdkDeviceId)
+            }
+        } ?: FallbackGlyphLight(context, Glyph.DEVICE_25131)
     }
     private var glyphLightBound = false
     private var glyphLightOn = false
@@ -178,10 +187,6 @@ class ActionExecutor(
      */
     private fun toggleGlyphLight() {
         val light = glyphLight
-        if (light == null) {
-            toast(R.string.error_glyph_light_unavailable)
-            return
-        }
         if (!glyphLightBound) {
             glyphLightBound = true
             light.bind(context) { setGlyphLight(light, on = true) }
